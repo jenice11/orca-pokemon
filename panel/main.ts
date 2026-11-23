@@ -1,4 +1,5 @@
 import { agentState, choiceKey, defaultPokemon, type AgentRow, type Roster } from '../model.ts';
+import { findCharacter, hasWorkChoices } from './characters.ts';
 import { POKEMON, type Pokemon, type SpriteAnimation } from './sprites.ts';
 import { setupAudioVisualizer, type AudioBridge, type AudioVisualizer } from './audio.ts';
 import { updateAudioTheme } from './audio-theme.ts';
@@ -153,9 +154,9 @@ function renderSpecies(): void {
   const owner: Companion | undefined = speciesOwner;
   if (!owner) return;
   element('battle-prompt').textContent = `What will ${owner.species.name} do?`;
-  battleFight.disabled = owner.species.id !== 25;
-  battleFight.title = owner.species.id === 25 ? 'Change work animation' : 'Work animation choices are currently available for Pikachu only';
-  if (owner.species.id !== 25 && !battleWork.hidden) showBattlePage('menu');
+  battleFight.disabled = !hasWorkChoices(owner.species);
+  battleFight.title = hasWorkChoices(owner.species) ? 'Change work animation' : `No work animation choices for ${owner.species.name}`;
+  if (!hasWorkChoices(owner.species) && !battleWork.hidden) showBattlePage('menu');
   const optionFocused: boolean = speciesResults.contains(document.activeElement);
   speciesMatches = POKEMON.filter((pokemon: Pokemon): boolean => pokemon.name.toLowerCase().includes(speciesSearch.value.trim().toLowerCase()));
   speciesIndex = Math.max(0, Math.min(speciesIndex, speciesMatches.length - 1));
@@ -229,8 +230,8 @@ function showBattlePage(page: 'menu' | 'species' | 'work'): void {
   battleWork.hidden = page !== 'work';
   battleSpecies.hidden = page !== 'species';
   element('battle-prompt').textContent = `What will ${owner.species.name} do?`;
-  battleFight.disabled = owner.species.id !== 25;
-  battleFight.title = owner.species.id === 25 ? 'Change work animation' : 'Work animation choices are currently available for Pikachu only';
+  battleFight.disabled = !hasWorkChoices(owner.species);
+  battleFight.title = hasWorkChoices(owner.species) ? 'Change work animation' : `No work animation choices for ${owner.species.name}`;
   if (page === 'work') {
     owner.workSelect.setAttribute('aria-labelledby', 'battle-work-label');
     element('battle-work-control').replaceChildren(owner.workSelect);
@@ -569,7 +570,8 @@ function animateSprite(companion: Companion): void {
   const height: number = sheet.height * scale;
   const sprite: HTMLElement = companion.sprite;
   if (companion.workSelect) {
-    companion.workSelect.hidden = companion.species.id !== 25;
+    companion.workSelect.hidden = !hasWorkChoices(companion.species);
+    companion.workSelect.setAttribute('aria-label', `${companion.species.name} work animation`);
     for (const button of Array.from(companion.workSelect.querySelectorAll('button'))) {
       button.setAttribute('aria-pressed', String(button.value === companion.workAnimation));
     }
@@ -661,7 +663,7 @@ async function loadChoice(companion: Companion): Promise<void> {
       })
     ]) as { value: unknown }[];
     if (companion.disposed || revision !== companion.choiceRevision || companion.saving) return;
-    const species: Pokemon | undefined = POKEMON.find((pokemon: Pokemon): boolean => pokemon.id === result.value);
+    const species: Pokemon | undefined = findCharacter(result.value);
     companion.species = species ?? POKEMON[defaultPokemon(companion.row.id, POKEMON.length)];
     companion.workAnimation = work.value === 'walk' || work.value === 'tumbleback' ? work.value : 'shock';
     companion.select.title = `Change Pokémon: ${companion.species.name}`;
@@ -692,9 +694,9 @@ function createCompanion(row: AgentRow, storageKey: string): Companion {
   dialogue.setAttribute('aria-atomic', 'true');
   card.append(dialogue);
   workSelect.className = 'work-animation';
-  workSelect.setAttribute('aria-label', 'Pikachu work animation');
+  workSelect.setAttribute('aria-label', `${species.name} work animation`);
   workSelect.innerHTML = '<button type="button" value="walk">Walk</button><button type="button" value="shock">Shock</button><button type="button" value="tumbleback">Tumble</button>';
-  workSelect.hidden = species.id !== 25;
+  workSelect.hidden = !hasWorkChoices(species);
   workSelect.disabled = true;
   select.disabled = true;
   const companion: Companion = {
@@ -712,7 +714,7 @@ function createCompanion(row: AgentRow, storageKey: string): Companion {
   workSelect.addEventListener('click', async (event: MouseEvent): Promise<void> => {
     const button: HTMLButtonElement | null = event.target instanceof Element ? event.target.closest('button') : null;
     if (!button || !workSelect.contains(button)) return;
-    if (companion.disposed || companion.saving || companion.species.id !== 25) return;
+    if (companion.disposed || companion.saving || !hasWorkChoices(companion.species)) return;
     if (workSelect.contains(document.activeElement)) speciesPanel.focus({ preventScroll: true });
     const next: Companion['workAnimation'] = button.value === 'walk' || button.value === 'tumbleback' ? button.value : 'shock';
     companion.saving = true;
