@@ -10,6 +10,8 @@ interface Scenario {
   method: string;
   query?: string;
   reloadMethod?: string;
+  click?: string;
+  afterClickMethod?: string;
 }
 interface BrowserCase extends Scenario {
   width: number;
@@ -27,6 +29,15 @@ const scenarios: Scenario[] = [
   { module: 'view-browser', method: 'run' },
   { module: 'project-browser', method: 'verifyPartialReadFailure', query: '?fail-order-read=cards.order.v1' },
   { module: 'project-browser', method: 'verifyPartialReadFailure', query: '?fail-order-read=projects.order.v1' },
+  { module: 'sprite-import-browser', method: 'run', reloadMethod: 'verifyReload' },
+  { module: 'sprite-import-browser', method: 'verifyMeasuredFixture' },
+  { module: 'sprite-import-browser', method: 'verifyBuiltInMeasurement' },
+  { module: 'sprite-import-browser', method: 'verifyPmdMatchesBuiltIns' },
+  { module: 'sprite-import-browser', method: 'prepareToastClose', click: '#sprites-toast-close', afterClickMethod: 'verifyMenuStaysOpen' },
+  { module: 'sprite-import-browser', method: 'prepareToastClosedMenu', click: '#sprites-toast-close', afterClickMethod: 'verifyToastGone' },
+  { module: 'sprite-import-browser', method: 'verifyPmdErrors' },
+  { module: 'sprite-import-browser', method: 'verifyZip' },
+  { module: 'sprite-import-browser', method: 'verifyPmdUi' },
   { module: 'audio-browser', method: 'run' },
   { module: 'autostart-browser', method: 'windowsFallback', query: '?windows-audio' },
   { module: 'autostart-browser', method: 'consent', reloadMethod: 'remembered' },
@@ -103,6 +114,10 @@ try {
         }
       }
       await run(scenario.method);
+      if (scenario.click) {
+        await page.locator(scenario.click).click();
+        await run(scenario.afterClickMethod!);
+      }
       if (scenario.module === 'view-browser' || scenario.module === 'layout-browser') {
         if (scenario.module === 'layout-browser') {
           await page.keyboard.press('Escape');

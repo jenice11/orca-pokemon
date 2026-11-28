@@ -63,6 +63,7 @@
       <div class="bottom-bar-controls">
         <button id="audio-enable" class="audio-power" type="button" aria-label="Allow Spotify visualizer" aria-pressed="false" title="Turn on Spotify visualizer" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M6 9c4-1.5 8-1.2 12 1M7 12.5c3.4-1.2 6.7-.9 10 1M8 16c2.7-.9 5.3-.6 8 .8" /><path class="spotify-slash" d="m3 3 18 18" /></svg><span id="audio-enable-label">Spotify</span></button>
         <button id="audio-disable" class="audio-power" type="button" aria-label="Disable visualizer" aria-pressed="true" title="Turn off Spotify visualizer" hidden disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M6 9c4-1.5 8-1.2 12 1M7 12.5c3.4-1.2 6.7-.9 10 1M8 16c2.7-.9 5.3-.6 8 .8" /></svg><span id="audio-disable-label">Spotify</span></button>
+        <button id="sprites-button" type="button" popovertarget="sprites-popup" aria-label="My sprites"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" /><rect x="13" y="4" width="7" height="7" /><rect x="4" y="13" width="7" height="7" /><rect x="13" y="13" width="7" height="7" /></svg><span>Sprites</span></button>
         <button id="credits-button" type="button" popovertarget="credits-popup" aria-label="About and credits"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7h.01" /></svg><span>About</span></button>
       </div>
       <dialog id="audio-consent" class="audio-consent" aria-labelledby="audio-consent-title" hidden>
@@ -72,6 +73,33 @@
         <p id="audio-consent-error" role="alert"></p>
         <div class="audio-controls"><button id="audio-allow" type="button">Allow</button><button id="audio-cancel" type="button">No</button></div>
       </dialog>
+      <div id="sprites-popup" popover="auto" role="dialog" aria-labelledby="sprites-title">
+        <div class="popup-head">
+          <div class="popup-title">
+            <h2 id="sprites-title">My sprites</h2>
+            <button id="sprites-help-toggle" class="icon-button" type="button" aria-label="About importing sprites" title="About importing sprites" aria-expanded="false" aria-controls="sprites-help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg></button>
+          </div>
+          <button id="sprites-import" class="icon-button" type="button" aria-label="Import sprites" title="Import sprites: select a .zip of one sprite folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14" /></svg></button>
+        </div>
+        <div id="sprites-help" hidden>
+          <p><strong>What you can import</strong></p>
+          <ul>
+            <li>One <strong>.zip</strong> of one sprite folder. Loose files are not accepted.</li>
+            <li>With <strong>pack.json</strong> and PNG sheets: your own art with walk, idle and sleep.</li>
+            <li>Or <strong>AnimData.xml</strong> and <code>*-Anim.png</code>: a PMD SpriteCollab folder.</li>
+            <li>PNG only: up to 256 KB per sheet and 1 MB per sprite.</li>
+            <li><strong>Frames</strong> are the pictures in one animation: "walk 4" is a 4-picture walk cycle.</li>
+            <li>Saved on this computer only. Full guide: docs/SPRITES.md in the plugin repository.</li>
+          </ul>
+        </div>
+        <input id="sprites-import-input" type="file" accept=".zip,application/zip,application/x-zip-compressed" multiple hidden />
+        <p id="sprites-empty">No imported sprites yet. Use the upload button, then select a .zip of one sprite folder.</p>
+        <ul id="sprites-list"></ul>
+      </div>
+      <div id="sprites-toast" popover="manual" role="status" data-error="false">
+        <p id="sprites-toast-text"></p>
+        <button id="sprites-toast-close" class="icon-button" type="button" aria-label="Dismiss message" title="Dismiss message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+      </div>
       <div id="credits-popup" popover="auto" role="dialog" aria-labelledby="credits-title">
         <h2 id="credits-title">About &amp; credits</h2>
         <p>Inspired by mathieucroset/herdr-pokemon-agents (MIT). Sprite art: PMDCollab / SpriteCollab contributors, CC BY-NC 4.0. Full artist credits and source links: ATTRIBUTION.md in this plugin.</p>

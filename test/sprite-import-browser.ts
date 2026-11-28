@@ -1,0 +1,475 @@
+import { autoScale, opaqueBounds, type Measured, type PackAnimation } from '../panel/pack.ts';
+import { POKEMON, type Pokemon, type SpriteAnimation } from '../panel/sprites.ts';
+import { parseAnimData, resolveAnimation } from '../panel/pmd.ts';
+import { decodeSheet, importSprites } from '../panel/user-sprites.ts';
+import { realZip } from './real-zip.ts';
+import { makeZip, type FixtureEntry } from './zip-fixture.ts';
+
+declare const fixture: { calls: { method?: string; params?: { key: string; value?: unknown } }[] };
+
+function check(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+async function until(condition: () => boolean): Promise<void> {
+  for (let frame: number = 0; frame < 120; frame++) {
+    if (condition()) return;
+    await new Promise<number>(requestAnimationFrame);
+  }
+  throw new Error('Browser test did not settle within 120 frames.');
+}
+
+function button(id: string): HTMLButtonElement { return document.getElementById(id) as HTMLButtonElement; }
+function status(): string { return document.getElementById('sprites-toast-text')!.textContent!; }
+function toast(): HTMLElement { return document.getElementById('sprites-toast')!; }
+function firstCard(): HTMLElement { return document.querySelector('.agent-card')!; }
+function popup(): HTMLElement { return document.getElementById('sprites-popup')!; }
+function rows(): HTMLElement[] { return Array.from(document.querySelectorAll<HTMLElement>('#sprites-list li')); }
+function rowId(): string[] { return rows().map((row: HTMLElement): string => row.dataset.id!); }
+function row(id: string): HTMLElement { return rows().find((candidate: HTMLElement): boolean => candidate.dataset.id === id)!; }
+function rowButton(id: string, label: string): HTMLButtonElement {
+  return Array.from(row(id).querySelectorAll<HTMLButtonElement>('button')).find((candidate: HTMLButtonElement): boolean => candidate.getAttribute('aria-label')!.startsWith(label))!;
+}
+function danger(item: HTMLElement): string { return item.dataset.danger!; }
+function cardTitle(): string { return firstCard().querySelector<HTMLElement>('.species-picker')!.title; }
+function spriteImage(): string { return getComputedStyle(firstCard().querySelector('.sprite')!).backgroundImage; }
+
+async function sheet(name: string, width: number, height: number, rows: number[][]): Promise<File> {
+  const canvas: HTMLCanvasElement = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context: CanvasRenderingContext2D = canvas.getContext('2d')!;
+  context.fillStyle = '#d33';
+  // Each entry is [x, y, w, h] repeated in every 16 px frame column.
+  for (const [x, y, w, h] of rows) {
+    for (let frame: number = 0; frame < width / 16; frame++) context.fillRect(frame * 16 + x, y, w, h);
+  }
+  const blob: Blob = await new Promise<Blob>((resolve: (value: Blob) => void, reject: (reason: Error) => void): void => {
+    canvas.toBlob((result: Blob | null): void => { if (result) resolve(result); else reject(new Error('PNG encode failed.')); }, 'image/png');
+  });
+  return new File([blob], name, { type: 'image/png' });
+}
+
+function manifest(overrides: Record<string, unknown> = {}): File {
+  const frame = (file: string, row: number): Record<string, unknown> => ({ file, width: 16, height: 16, columns: 4, row, durations: [100, 100, 100, 100] });
+  return new File([JSON.stringify({
+    name: 'Test Mon',
+    animations: { walk: frame('walk.png', 1), idle: frame('idle.png', 0), sleep: frame('idle.png', 0) },
+    ...overrides
+  })], 'pack.json', { type: 'application/json' });
+}
+
+async function fixtureFiles(): Promise<File[]> {
+  // Walk row 0 is a decoy near the top; row 1 is the real row, feet at y=14 of 16.
+  return [manifest(), await sheet('walk.png', 64, 32, [[0, 0, 2, 4], [4, 18, 8, 12]]), await sheet('idle.png', 64, 16, [[4, 2, 8, 12]])];
+}
+
+// Fixtures are written as loose files; the importer only takes archives, so they are zipped unless wrap is false.
+async function asZip(files: File[]): Promise<File> {
+  const entries: FixtureEntry[] = await Promise.all(files.map(async (file: File): Promise<FixtureEntry> => ({ name: file.name, data: await bytesOf(file) })));
+  return new File([await makeZip(entries)], 'sprite.zip', { type: 'application/zip' });
+}
+
+async function importFiles(files: File[], expected: RegExp, wrap: boolean = true): Promise<void> {
+  const sent: File[] = wrap && !(files.length === 1 && files[0].name.endsWith('.zip')) ? [await asZip(files)] : files;
+  const transfer: DataTransfer = new DataTransfer();
+  for (const file of sent) transfer.items.add(file);
+  const input: HTMLInputElement = document.getElementById('sprites-import-input') as HTMLInputElement;
+  input.files = transfer.files;
+  input.dispatchEvent(new Event('change'));
+  await until((): boolean => expected.test(status()));
+}
+
+function openPicker(): void {
+  (document.querySelector('.species-picker') as HTMLButtonElement).click();
+  if (!document.getElementById('battle-menu')!.hidden) button('battle-pokemon').click();
+}
+
+async function openSprites(): Promise<void> {
+  button('sprites-button').click();
+  await until((): boolean => popup().matches(':popover-open'));
+}
+
+async function closeSprites(): Promise<void> {
+  popup().hidePopover();
+  await until((): boolean => !popup().matches(':popover-open'));
+}
+
+function editName(id: string): HTMLInputElement {
+  rowButton(id, 'Edit name').click();
+  return row(id).querySelector('input') as HTMLInputElement;
+}
+
+function shownName(id: string): string { return row(id).querySelector('.sprite-name')!.textContent!; }
+
+async function saveName(id: string, name: string, expected: RegExp): Promise<void> {
+  (row(id).querySelector('input') as HTMLInputElement).value = name;
+  rowButton(id, 'Save name').click();
+  await until((): boolean => expected.test(status()));
+}
+
+async function pickInPicker(search: string): Promise<void> {
+  openPicker();
+  await pickFromOpenPicker(search);
+}
+
+async function pickFromOpenPicker(search: string): Promise<void> {
+  const input: HTMLInputElement = document.getElementById('species-search') as HTMLInputElement;
+  input.value = search;
+  input.dispatchEvent(new Event('input'));
+  (document.querySelector('#species-results button') as HTMLButtonElement).click();
+  await until((): boolean => !document.querySelector('#species-panel')!.matches(':popover-open'));
+}
+
+export async function run(): Promise<string[]> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  check(!document.getElementById('species-import'), 'Import controls must live in the Sprites popup, not the picker.');
+  await openSprites();
+  check(document.getElementById('sprites-import-input')!.getAttribute('accept') === '.zip,application/zip,application/x-zip-compressed', 'The file dialog must offer zip archives only.');
+  const help: HTMLElement = document.getElementById('sprites-help')!;
+  const helpToggle: HTMLButtonElement = button('sprites-help-toggle');
+  check(help.hidden && helpToggle.getAttribute('aria-expanded') === 'false', 'The import guide must start hidden.');
+  check(helpToggle.getBoundingClientRect().left >= document.getElementById('sprites-title')!.getBoundingClientRect().right, 'The info button must sit beside the title.');
+  helpToggle.click();
+  check(!help.hidden && helpToggle.getAttribute('aria-expanded') === 'true' && /\.zip/.test(help.textContent!) && /Frames/.test(help.textContent!), 'The info button must show the import guide.');
+  helpToggle.click();
+  check(help.hidden && helpToggle.getAttribute('aria-expanded') === 'false', 'The info button must hide the guide again.');
+  const box: DOMRect = popup().getBoundingClientRect();
+  check(box.left >= 0 && box.top >= 0 && box.right <= innerWidth, 'The Sprites popup must fit inside the panel.');
+  check(!document.getElementById('sprites-empty')!.hidden && rows().length === 0, 'With no imports the popup must say so.');
+  const files: File[] = await fixtureFiles();
+  await importFiles(files, /^Imported Test Mon\.$/);
+  check(rows().length === 1, 'The imported character must be listed.');
+  const idA: string = rowId()[0];
+  check(row(idA).querySelector('.sprite-counts')!.textContent === 'Frames: walk 4 · idle 4 · sleep 4', 'Frame counts must be shown with a label.');
+  check((row(idA).querySelector('.sprite-thumb') as HTMLElement).style.backgroundImage.includes('blob:'), 'The thumbnail must use the idle sheet.');
+  for (const control of Array.from(popup().querySelectorAll<HTMLButtonElement>('button'))) {
+    const size: DOMRect = control.getBoundingClientRect();
+    check(control.textContent!.trim() === '' && Boolean(control.getAttribute('aria-label')) && control.title !== '', `Popup buttons must be icon-only with a name and a tooltip: ${control.outerHTML.slice(0, 80)}`);
+    check(size.width >= 24 && size.height >= 24, 'Popup icon buttons must be at least 24 px.');
+  }
+  check(button('sprites-import').getAttribute('aria-label') === 'Import sprites', 'The import button must be named.');
+  check(!document.getElementById('sprites-status'), 'Messages must not be written inside the menu.');
+  check(popup().contains(toast()), 'While the menu is open the toast must live inside it, so clicking it cannot close the menu.');
+  const shown: DOMRect = toast().getBoundingClientRect();
+  check(toast().matches(':popover-open') && toast().getAttribute('role') === 'status' && toast().dataset.error === 'false', 'A success message must open the toast as a status.');
+  check(shown.left >= 0 && shown.top >= 0 && shown.right <= innerWidth, 'The toast must fit inside the panel.');
+  const corner: DOMRect = button('sprites-toast-close').getBoundingClientRect();
+  check(Math.abs(corner.left + corner.width / 2 - shown.right) <= 1.5 && Math.abs(corner.top + corner.height / 2 - shown.top) <= 1.5, `The close button must sit on the top right corner of the toast, half outside (button ${corner.left},${corner.top} ${corner.width}x${corner.height}; toast right ${shown.right}, top ${shown.top}).`);
+  check(corner.left >= 0 && corner.top >= 0 && corner.right <= innerWidth && corner.width >= 24 && corner.height >= 24, 'The close button must stay inside the panel and be at least 24 px.');
+  const menu: DOMRect = popup().getBoundingClientRect();
+  check(shown.bottom <= menu.top + 0.5 && shown.bottom >= menu.top - 16 && Math.abs(shown.right - menu.right) < 1.5, `The toast must sit just above the Sprites menu (toast ${shown.top}-${shown.bottom} x ${shown.right}, menu top ${menu.top} x ${menu.right}).`);
+  await importFiles(files, /^Test Mon is already imported\.$/);
+  await importFiles(files, /Select one \.zip archive of the sprite folder\. Loose files are not accepted\./, false);
+  await importFiles([files[0]], /Loose files are not accepted/, false);
+  await importFiles([files[0], files[2]], /Missing walk\.png\. Put every PNG it names in the zip next to pack\.json\./);
+  check(toast().matches(':popover-open') && toast().getAttribute('role') === 'alert' && toast().dataset.error === 'true', 'An error must open the toast as an alert.');
+  button('sprites-toast-close').click();
+  check(!toast().matches(':popover-open'), 'The close button must hide the toast.');
+  await importFiles([files[0], new File([new Uint8Array(300 * 1024)], 'walk.png'), files[2]], /walk\.png is 300 KB; each sheet may be at most 256 KB/);
+  await importFiles([files[0], files[1], new File([new Uint8Array(100)], 'idle.png')], /idle\.png: not a PNG file/);
+  await importFiles([new File(['{'], 'pack.json'), files[1], files[2]], /pack\.json: not valid JSON/);
+  await importFiles([manifest({ scale: 3 }), files[1], files[2]], /^Imported Test Mon\.$/);
+  check(rows().length === 2, 'A different scale is a different pack with its own entry.');
+  const idB: string = rowId().find((id: string): boolean => id !== idA)!;
+  await importFiles(files, /^Test Mon is already imported\.$/);
+  check(rows().length === 2, 'Re-importing must not add rows.');
+
+  check(row(idA).querySelector('input') === null && shownName(idA) === 'Test Mon', 'The name must be plain text until Edit is pressed.');
+  const discard: HTMLInputElement = editName(idB);
+  check(rowButton(idB, 'Save name') !== undefined && discard === document.activeElement, 'Edit must show a focused input and a Save button.');
+  discard.value = 'Discard me';
+  discard.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  check(row(idB).querySelector('input') === null && shownName(idB) === 'Test Mon' && popup().matches(':popover-open'), 'Escape must cancel the edit and keep the popup open.');
+  check(!/Renamed/.test(status()), 'Nothing is saved before Save is pressed.');
+  editName(idA);
+  await saveName(idA, '', /Name must be 1 to 40 characters/);
+  check(row(idA).querySelector('input') !== null, 'A failed save must keep the edit open.');
+  await saveName(idA, '  Renamed Mon  ', /^Renamed to Renamed Mon\.$/);
+  check(row(idA).querySelector('input') === null && shownName(idA) === 'Renamed Mon' && rowId()[0] === idA, 'Rename must trim, re-sort and go back to plain text.');
+  await closeSprites();
+
+  await pickInPicker('Renamed');
+  await until((): boolean => fixture.calls.some((call): boolean => call.method === 'storage.set' && call.params?.value === idA));
+  await until((): boolean => spriteImage().includes('blob:'));
+  check(cardTitle() === 'Change Pokémon: Renamed Mon', 'The card must show the imported character.');
+
+  await openSprites();
+  const remove: HTMLButtonElement = rowButton(idA, 'Delete');
+  remove.focus();
+  remove.click();
+  check(danger(remove) === 'true' && remove.getAttribute('aria-label') === 'Confirm delete Renamed Mon' && /Press the red button again/.test(status()), 'Delete must ask again.');
+  rowButton(idA, 'Edit name').focus();
+  check(danger(remove) === 'false' && remove.getAttribute('aria-label') === 'Delete Renamed Mon', 'Moving away must cancel the delete.');
+  check(rows().length === 2, 'Nothing is deleted before the confirmation.');
+  remove.click();
+  remove.click();
+  await until((): boolean => /^Deleted Renamed Mon\.$/.test(status()));
+  check(rows().length === 1 && rowId()[0] === idB, 'Delete must remove only that pack.');
+  check(document.activeElement === button('sprites-import'), 'Focus must move to a control that still exists.');
+  await until((): boolean => !spriteImage().includes('blob:') && cardTitle() !== 'Change Pokémon: Renamed Mon');
+  check(/^Change Pokémon: /.test(cardTitle()), 'The card must fall back to a default Pokémon.');
+
+  await importFiles(files, /^Imported Test Mon\.$/);
+  await until((): boolean => cardTitle() === 'Change Pokémon: Test Mon' && spriteImage().includes('blob:'));
+  check(rowId().includes(idA), 'Importing the same files again must restore the same id.');
+
+  const input: HTMLInputElement = editName(idB);
+  input.value = 'Kept Name';
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  await until((): boolean => /^Renamed to Kept Name\.$/.test(status()));
+  await closeSprites();
+  check(!popup().contains(toast()), 'The toast must leave the menu when the menu closes.');
+  await importFiles([files[0], files[2]], /Missing walk\.png/);
+  check(toast().getBoundingClientRect().bottom <= button('sprites-button').getBoundingClientRect().top + 0.5, 'With the menu closed the toast must sit above the Sprites button.');
+  return ['imports, renames, deletes, falls back and restores a user sprite pack'];
+}
+
+export async function verifyReload(): Promise<string> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  await until((): boolean => cardTitle() === 'Change Pokémon: Test Mon' && spriteImage().includes('blob:'));
+  await openSprites();
+  const names: string[] = rows().map((item: HTMLElement): string => item.querySelector('.sprite-name')!.textContent!).sort();
+  check(JSON.stringify(names) === JSON.stringify(['Kept Name', 'Test Mon']), `Imports and renames must survive a reload, got ${JSON.stringify(names)}.`);
+  await new Promise<void>((resolve: () => void, reject: (reason: Error) => void): void => {
+    const request: IDBOpenDBRequest = indexedDB.deleteDatabase('pokemon-agents.sprites');
+    request.onsuccess = (): void => resolve();
+    request.onerror = (): void => reject(request.error ?? new Error('Could not delete the test database.'));
+  });
+  return 'imported sprites survive reload';
+}
+
+export async function verifyMeasuredFixture(): Promise<string> {
+  const files: File[] = await fixtureFiles();
+  const walk: ImageData = await decodeSheet(files[1]);
+  const animation: PackAnimation = { file: 'walk.png', width: 16, height: 16, columns: 4, row: 1, durations: [] };
+  const bounds = opaqueBounds(walk.data, walk.width, animation, 'walk');
+  check(JSON.stringify(bounds) === JSON.stringify({ left: 4, top: 2, right: 12, bottom: 14 }), `Row 1 must be measured, got ${JSON.stringify(bounds)}.`);
+  return 'fixture sheet is measured on its chosen row';
+}
+
+// The TypeScript port must reproduce what tools/bundle-sprites.py stored for the built-in sprites.
+export async function verifyBuiltInMeasurement(): Promise<string> {
+  for (const pokemon of POKEMON) {
+    const measured: Record<string, Measured> = {};
+    for (const name of ['walk', 'idle', 'sleep'] as const) {
+      const source: SpriteAnimation = pokemon.animations[name];
+      const response: Response = await fetch(source.path.replace('../', '/'));
+      const image: ImageData = await decodeSheet(await response.blob());
+      const animation: PackAnimation = { file: source.path, width: source.width, height: source.height, columns: source.columns, row: source.row, durations: source.durations };
+      const bounds = opaqueBounds(image.data, image.width, animation, `${pokemon.name} ${name}`);
+      if (name !== 'idle') {
+        check(source.height - bounds.bottom === source.bottomOffset, `${pokemon.name} ${name}: bottomOffset ${source.height - bounds.bottom} must equal ${source.bottomOffset}.`);
+      }
+      // The Python tool lowers idle with the walk anchor; feed its stored value so only the bounds are under test.
+      measured[name] = { animation, bounds, bottomOffset: source.bottomOffset };
+    }
+    const scale: number = autoScale(measured.walk, measured.idle, measured.sleep);
+    check(Math.abs(scale - (pokemon as Pokemon).scale) < 1e-9, `${pokemon.name}: scale ${scale} must equal ${pokemon.scale}.`);
+  }
+  return 'measurement matches all built-in sprites';
+}
+
+const PASCAL: Record<string, string> = { walk: 'Walk', idle: 'Idle', sleep: 'Sleep', shock: 'Shock', tumble: 'Tumble', tumbleback: 'TumbleBack' };
+
+// Rebuilds what a PMD SpriteCollab folder looks like: AnimData.xml plus sheets named after the resolved animation.
+async function folderFiles(id: number, requested: string[]): Promise<{ xml: string; files: File[] }> {
+  const folder: string = `/assets/${String(id).padStart(4, '0')}`;
+  const xml: string = await (await fetch(`${folder}/AnimData.xml`)).text();
+  const entries = parseAnimData(xml);
+  const sheets: Map<string, File> = new Map<string, File>();
+  for (const name of requested) {
+    const resolved: string = resolveAnimation(entries, name)!.name;
+    if (sheets.has(resolved)) continue;
+    sheets.set(resolved, new File([await (await fetch(`${folder}/${name}-Anim.png`)).blob()], `${resolved}-Anim.png`, { type: 'image/png' }));
+  }
+  return { xml, files: [new File([xml], 'AnimData.xml', { type: 'text/xml' }), ...sheets.values()] };
+}
+
+function same(actual: number | undefined, expected: number | undefined): boolean {
+  return actual === undefined || expected === undefined ? actual === expected : Math.abs(actual - expected) < 1e-9;
+}
+
+function sameList(actual: number[] | undefined, expected: number[] | undefined): boolean {
+  return actual === undefined || expected === undefined ? actual === expected : actual.length === expected.length && actual.every((value: number, index: number): boolean => same(value, expected[index]));
+}
+
+// The importer must reproduce what tools/bundle-sprites.py stored for every bundled sprite.
+export async function verifyPmdMatchesBuiltIns(): Promise<string> {
+  for (const pokemon of POKEMON) {
+    const keys: string[] = Object.keys(pokemon.animations);
+    const { files } = await folderFiles(pokemon.id, keys.map((key: string): string => PASCAL[key]));
+    const { character, added, note } = await importSprites([await asZip(files)]);
+    check(added, `${pokemon.name}: must be added.`);
+    check(JSON.stringify(Object.keys(character.animations).sort()) === JSON.stringify([...keys].sort()), `${pokemon.name}: animation set ${Object.keys(character.animations)} must be ${keys}.`);
+    check(same(character.scale, pokemon.scale), `${pokemon.name}: scale ${character.scale} must be ${pokemon.scale}.`);
+    check(keys.includes('shock') ? note === 'Use the pencil to name it.' : /No Work animations/.test(note ?? ''), `${pokemon.name}: unexpected note ${note}.`);
+    for (const key of keys as (keyof Pokemon['animations'])[]) {
+      const actual: SpriteAnimation = character.animations[key]!;
+      const expected: SpriteAnimation = pokemon.animations[key]!;
+      for (const field of ['width', 'height', 'columns', 'row', 'bottomOffset'] as const) {
+        check(actual[field] === expected[field], `${pokemon.name} ${key}.${field}: ${actual[field]} must be ${expected[field]}.`);
+      }
+      check(JSON.stringify(actual.durations) === JSON.stringify(expected.durations), `${pokemon.name} ${key}.durations differ.`);
+      check(same(actual.scale, expected.scale), `${pokemon.name} ${key}.scale ${actual.scale} must be ${expected.scale}.`);
+      check(sameList(actual.rotatedBottomOffsets, expected.rotatedBottomOffsets), `${pokemon.name} ${key}.rotatedBottomOffsets differ.`);
+    }
+  }
+  const again = await folderFiles(25, ['Walk', 'Idle', 'Sleep', 'Shock', 'Tumble', 'TumbleBack']);
+  check(!(await importSprites([await asZip(again.files)])).added, 'Importing the same folder again must not add a second copy.');
+  await new Promise<void>((resolve: () => void, reject: (reason: Error) => void): void => {
+    const request: IDBOpenDBRequest = indexedDB.deleteDatabase('pokemon-agents.sprites');
+    request.onsuccess = (): void => resolve();
+    request.onerror = (): void => reject(request.error ?? new Error('Could not delete the test database.'));
+  });
+  return `PMD import reproduces all ${POKEMON.length} bundled sprites`;
+}
+
+async function rejects(files: File[], expected: RegExp): Promise<void> {
+  try {
+    await importSprites([await asZip(files)]);
+  } catch (error: unknown) {
+    check(error instanceof Error && expected.test(error.message), `Expected ${expected}, got ${error instanceof Error ? error.message : String(error)}`);
+    return;
+  }
+  throw new Error(`Expected an error matching ${expected}.`);
+}
+
+function xmlFile(source: string): File { return new File([source], 'AnimData.xml', { type: 'text/xml' }); }
+
+function minimalXml(walk: string, idle: string): string {
+  const anim = (name: string, extra: string): string => `<Anim><Name>${name}</Name>${extra}</Anim>`;
+  const sheet = '<FrameWidth>32</FrameWidth><FrameHeight>40</FrameHeight><Durations><Duration>8</Duration></Durations>';
+  return `<AnimData><Anims>${anim('Walk', walk || sheet)}${anim('Idle', idle || sheet)}${anim('Sleep', '<CopyOf>Idle</CopyOf>')}</Anims></AnimData>`;
+}
+
+export async function verifyPmdErrors(): Promise<string> {
+  const { xml, files } = await folderFiles(25, ['Walk', 'Idle', 'Sleep']);
+  const sheets: File[] = files.slice(1);
+  await rejects([...files, new File(['{}'], 'pack.json')], /The zip has both pack\.json and AnimData\.xml\. Put only one of them in the zip/);
+  await rejects([new File(['x'], 'readme.txt')], /The zip has no pack\.json or AnimData\.xml/);
+  await rejects([xmlFile('<AnimData>')], /AnimData\.xml is not valid XML/);
+  await rejects([xmlFile(minimalXml('', ''))], /Missing Walk-Anim\.png\. Put the PNG sheets next to AnimData\.xml in the zip/);
+  await rejects([xmlFile('<AnimData><Anims><Anim><Name>Walk</Name><FrameWidth>1</FrameWidth></Anim></Anims></AnimData>')], /AnimData\.xml has no Idle animation/);
+  await rejects([xmlFile(minimalXml('<CopyOf>Idle</CopyOf>', '<CopyOf>Walk</CopyOf>'))], /CopyOf cycle/);
+  await rejects([xmlFile(minimalXml('<CopyOf>Nowhere</CopyOf>', ''))], /Nowhere, which is not listed/);
+  await rejects([files[0], ...sheets.filter((file: File): boolean => !file.name.startsWith('Idle'))], /Missing Idle-Anim\.png\. Put the PNG sheets next to AnimData\.xml in the zip/);
+  await rejects([xmlFile(xml.replace('<FrameWidth>32</FrameWidth>', '<FrameWidth>33</FrameWidth>')), ...sheets], /does not match the 33×40 frame size/);
+  await rejects([xmlFile(xml.replace('<Duration>8</Duration>', '')), ...sheets], /4 columns but AnimData\.xml lists 3 durations/);
+  await rejects([files[0], new File([new Uint8Array(300 * 1024)], 'Walk-Anim.png'), ...sheets.slice(1)], /Walk-Anim\.png is 300 KB; each sheet may be at most 256 KB/);
+  await rejects([files[0], new File([new Uint8Array(100)], 'Walk-Anim.png'), ...sheets.slice(1)], /Walk-Anim\.png: not a PNG file/);
+  return 'PMD import rejects broken folders with clear messages';
+}
+
+export async function verifyPmdUi(): Promise<string> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  await openSprites();
+  const pikachu = await folderFiles(25, ['Walk', 'Idle', 'Sleep', 'Shock', 'Tumble', 'TumbleBack']);
+  await importFiles(pikachu.files, /^Imported PMD sprite\. Use the pencil to name it\.$/);
+  const idPikachu: string = rowId()[0];
+  const bulbasaur = await folderFiles(1, ['Walk', 'Idle', 'Sleep']);
+  await importFiles(bulbasaur.files, /^Imported PMD sprite\. Use the pencil to name it\. No Work animations: they need the Shock, Tumble and TumbleBack sheets\.$/);
+  const columns: string = 'Frames: ' + (['walk', 'idle', 'sleep'] as const).map((key: string): string => `${key} ${POKEMON.find((pokemon: Pokemon): boolean => pokemon.id === 25)!.animations[key as 'walk'].columns}`).join(' · ');
+  check(rows().length === 2 && row(idPikachu).querySelector('.sprite-counts')!.textContent === columns, `Both PMD sprites must be listed with ${columns}, got ${rows().length} rows and ${row(idPikachu)?.querySelector('.sprite-counts')?.textContent}.`);
+  editName(idPikachu);
+  await saveName(idPikachu, 'Pika PMD', /^Renamed to Pika PMD\.$/);
+  await closeSprites();
+  await pickInPicker('Pika PMD');
+  await until((): boolean => cardTitle() === 'Change Pokémon: Pika PMD' && spriteImage().includes('blob:'));
+  (document.querySelector('.species-picker') as HTMLButtonElement).click();
+  check(!button('battle-fight').disabled, 'A PMD sprite with Shock, Tumble and TumbleBack must have the Work menu.');
+  button('battle-pokemon').click();
+  await pickFromOpenPicker('PMD sprite');
+  await until((): boolean => cardTitle() === 'Change Pokémon: PMD sprite');
+  (document.querySelector('.species-picker') as HTMLButtonElement).click();
+  check(button('battle-fight').disabled, 'A PMD sprite without work sheets must not offer the Work menu.');
+  await new Promise<void>((resolve: () => void, reject: (reason: Error) => void): void => {
+    const request: IDBOpenDBRequest = indexedDB.deleteDatabase('pokemon-agents.sprites');
+    request.onsuccess = (): void => resolve();
+    request.onerror = (): void => reject(request.error ?? new Error('Could not delete the test database.'));
+  });
+  return 'PMD sprites import from the menu and keep the Work menu rule';
+}
+
+async function deleteDatabase(): Promise<void> {
+  await new Promise<void>((resolve: () => void, reject: (reason: Error) => void): void => {
+    const request: IDBOpenDBRequest = indexedDB.deleteDatabase('pokemon-agents.sprites');
+    request.onsuccess = (): void => resolve();
+    request.onerror = (): void => reject(request.error ?? new Error('Could not delete the test database.'));
+  });
+}
+
+// Real mouse clicks are done by the test runner between prepare* and verify*; a script click would not trigger light dismiss.
+export async function prepareToastClose(): Promise<void> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  await openSprites();
+  await importFiles([new File(['{'], 'pack.json')], /pack\.json: not valid JSON/);
+  check(toast().matches(':popover-open') && popup().contains(toast()), 'The toast must be open inside the menu.');
+}
+
+export async function verifyMenuStaysOpen(): Promise<string> {
+  await until((): boolean => !toast().matches(':popover-open'));
+  check(popup().matches(':popover-open'), 'Dismissing the message must not close the Sprites menu.');
+  return 'the toast close button leaves the menu open';
+}
+
+export async function prepareToastClosedMenu(): Promise<void> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  await importFiles([new File(['{'], 'pack.json')], /pack\.json: not valid JSON/);
+  check(toast().matches(':popover-open') && !popup().contains(toast()) && !popup().matches(':popover-open'), 'With the menu closed the toast must be open outside it.');
+}
+
+export async function verifyToastGone(): Promise<string> {
+  await until((): boolean => !toast().matches(':popover-open'));
+  return 'the toast close button works with the menu closed';
+}
+
+function bytesOf(file: File): Promise<Uint8Array<ArrayBuffer>> {
+  return file.arrayBuffer().then((buffer: ArrayBuffer): Uint8Array<ArrayBuffer> => new Uint8Array(buffer));
+}
+
+async function zipFile(name: string, entries: FixtureEntry[]): Promise<File> {
+  return new File([await makeZip(entries)], name, { type: 'application/zip' });
+}
+
+export async function verifyZip(): Promise<string> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  await openSprites();
+  const [packFile, walk, idle]: File[] = await fixtureFiles();
+  const mint: FixtureEntry[] = [
+    { name: 'Test Mon/pack.json', data: await bytesOf(packFile), method: 8 },
+    { name: 'Test Mon/walk.png', data: await bytesOf(walk) }, { name: 'Test Mon/idle.png', data: await bytesOf(idle), method: 8 }
+  ];
+  await importFiles([await zipFile('test.zip', mint)], /^Imported Test Mon\.$/);
+  check(rows().length === 1, 'A pack.json zip must import.');
+  await importFiles([await zipFile('again.zip', mint)], /^Test Mon is already imported\.$/);
+  const real: File = new File([realZip()], 'mint.zip', { type: 'application/zip' });
+  await importFiles([real], /^Imported Mint Blob\.$/);
+  check(rows().length === 2, 'A zip made by the zip tool must import.');
+
+  const pikachu = await folderFiles(25, ['Walk', 'Idle', 'Sleep', 'Shock', 'Tumble', 'TumbleBack']);
+  const pmd: FixtureEntry[] = [
+    { name: '0025/AnimData.xml', data: new TextEncoder().encode(pikachu.xml), method: 8 },
+    ...(await Promise.all(pikachu.files.slice(1).map(async (file: File): Promise<FixtureEntry> => ({ name: `0025/${file.name}`, data: await bytesOf(file) })))),
+    { name: '0025/0000/0001/AnimData.xml', data: new TextEncoder().encode('<not-used/>') }, { name: '__MACOSX/0025/._AnimData.xml', data: new Uint8Array(4) }
+  ];
+  await importFiles([await zipFile('0025.zip', pmd)], /^Imported PMD sprite\. Use the pencil to name it\.$/);
+  check(rows().length === 3, 'A PMD folder zip must import.');
+
+  await importFiles([await zipFile('a.zip', mint), packFile], /Loose files are not accepted/, false);
+  await importFiles([await zipFile('x.zip', mint), await zipFile('y.zip', mint)], /Loose files are not accepted/, false);
+  const later: (name: string, bytes: number[]) => File = (name: string, bytes: number[]): File => new File([Uint8Array.from([...bytes, 0, 0, 0, 0])], name);
+  await importFiles([later('x.rar', [0x52, 0x61, 0x72, 0x21, 0x1a, 7, 1, 0])], /^RAR archives are not supported\. Re-save it as a \.zip\.$/, false);
+  await importFiles([later('x.7z', [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c])], /^7z archives are not supported\. Re-save it as a \.zip\.$/, false);
+  await importFiles([later('x.tar.gz', [0x1f, 0x8b, 8, 0])], /^gzip archives are not supported\. Re-save it as a \.zip\.$/, false);
+  await importFiles([later('picture.zip', [137, 80, 78, 71, 13, 10, 26, 10])], /Loose files are not accepted/);
+  const renamed: File = await zipFile('mint.rar', mint);
+  await importFiles([renamed], /^Test Mon is already imported\.$/, false);
+  await importFiles([await zipFile('none.zip', [{ name: 'readme.txt', data: new Uint8Array(3) }])], /The zip has no pack\.json or AnimData\.xml/);
+  await importFiles([await zipFile('two.zip', [{ name: 'a/pack.json', data: new Uint8Array(2) }, { name: 'b/pack.json', data: new Uint8Array(2) }])], /more than one sprite folder/);
+  await importFiles([await zipFile('crc.zip', [{ name: 'pack.json', data: await bytesOf(packFile), crc: 5 }, { name: 'walk.png', data: await bytesOf(walk) }, { name: 'idle.png', data: await bytesOf(idle) }])], /pack\.json: the zip entry is damaged/);
+  await importFiles([await zipFile('big.zip', [{ name: 'pack.json', data: await bytesOf(packFile) }, { name: 'walk.png', data: await bytesOf(walk), declaredSize: 300 * 1024 }, { name: 'idle.png', data: await bytesOf(idle) }])], /walk\.png is 300 KB; each sheet may be at most 256 KB/);
+  await importFiles([new File([Uint8Array.from([0x50, 0x4b, 3, 4, ...new Array(200).fill(0)])], 'broken.zip')], /This is not a zip file/);
+  await deleteDatabase();
+  return 'zip import works for pack.json and PMD folders and rejects bad zips';
+}

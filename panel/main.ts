@@ -1,6 +1,8 @@
 import { agentState, choiceKey, defaultPokemon, type AgentRow, type Roster } from '../model.ts';
-import { findCharacter, hasWorkChoices } from './characters.ts';
-import { POKEMON, type Pokemon, type SpriteAnimation } from './sprites.ts';
+import { allCharacters, findCharacter, hasWorkChoices, userCharacters, type Character } from './characters.ts';
+import { POKEMON, type SpriteAnimation } from './sprites.ts';
+import { PACK_ANIMATIONS, type PackAnimationName } from './pack.ts';
+import { deletePack, importSprites, loadUserCharacters, renamePack, type ImportResult } from './user-sprites.ts';
 import { setupAudioVisualizer, type AudioBridge, type AudioVisualizer } from './audio.ts';
 import { updateAudioTheme } from './audio-theme.ts';
 import { moveOrder, orderedIds, parseOrder, reconcileOrder, type OrderItem, type SortMode } from './order.ts';
@@ -24,7 +26,7 @@ interface Companion {
   select: HTMLButtonElement;
   grip: HTMLButtonElement;
   sprite: HTMLElement;
-  species: Pokemon;
+  species: Character;
   workAnimation: 'walk' | 'shock' | 'tumbleback';
   workSelect: HTMLFieldSetElement;
   animation: Animation | null;
@@ -75,13 +77,23 @@ speciesPanel.tabIndex = -1;
 const speciesSearch: HTMLInputElement = element('species-search');
 const speciesResults: HTMLElement = element('species-results');
 const speciesEmpty: HTMLElement = element('species-empty');
+const spritesPopup: HTMLElement = element('sprites-popup');
+const spritesImport: HTMLButtonElement = element('sprites-import');
+const spritesImportInput: HTMLInputElement = element('sprites-import-input');
+const spritesToast: HTMLElement = element('sprites-toast');
+const spritesToastText: HTMLElement = element('sprites-toast-text');
+const spritesEmpty: HTMLElement = element('sprites-empty');
+const spritesList: HTMLElement = element('sprites-list');
+const spritesHelp: HTMLElement = element('sprites-help');
+const spritesHelpToggle: HTMLElement = element('sprites-help-toggle');
+const spritesToastHome: HTMLElement = spritesToast.parentElement!;
 const battleMenu: HTMLElement = element('battle-menu');
 const battleFight: HTMLButtonElement = element('battle-fight');
 const battlePokemon: HTMLButtonElement = element('battle-pokemon');
 const battleWork: HTMLElement = element('battle-work');
 const battleSpecies: HTMLElement = element('battle-species');
 let speciesOwner: Companion | undefined;
-let speciesMatches: Pokemon[] = [];
+let speciesMatches: Character[] = [];
 let speciesIndex: number = 0;
 const orderKey: string = 'cards.order.v1';
 const projectOrderKey: string = 'projects.order.v1';
@@ -158,10 +170,10 @@ function renderSpecies(): void {
   battleFight.title = hasWorkChoices(owner.species) ? 'Change work animation' : `No work animation choices for ${owner.species.name}`;
   if (!hasWorkChoices(owner.species) && !battleWork.hidden) showBattlePage('menu');
   const optionFocused: boolean = speciesResults.contains(document.activeElement);
-  speciesMatches = POKEMON.filter((pokemon: Pokemon): boolean => pokemon.name.toLowerCase().includes(speciesSearch.value.trim().toLowerCase()));
+  speciesMatches = allCharacters().filter((character: Character): boolean => character.name.toLowerCase().includes(speciesSearch.value.trim().toLowerCase()));
   speciesIndex = Math.max(0, Math.min(speciesIndex, speciesMatches.length - 1));
   speciesResults.replaceChildren();
-  speciesMatches.forEach((pokemon: Pokemon, index: number): void => {
+  speciesMatches.forEach((pokemon: Character, index: number): void => {
     const option: HTMLButtonElement = document.createElement('button');
     option.type = 'button';
     option.id = `species-option-${pokemon.id}`;
@@ -191,7 +203,7 @@ function openSpecies(companion: Companion): void {
   hideWorkspaceTooltip();
   speciesOwner = companion;
   speciesSearch.value = '';
-  speciesIndex = Math.max(0, POKEMON.indexOf(companion.species));
+  speciesIndex = Math.max(0, allCharacters().indexOf(companion.species));
   companion.select.setAttribute('aria-expanded', 'true');
   showBattlePage('menu');
   speciesPanel.showPopover();
@@ -246,7 +258,7 @@ function showBattlePage(page: 'menu' | 'species' | 'work'): void {
 battleFight.addEventListener('click', (): void => { if (!battleFight.disabled) showBattlePage('work'); });
 battlePokemon.addEventListener('click', (): void => { showBattlePage('species'); });
 
-async function saveSpecies(companion: Companion, next: Pokemon): Promise<void> {
+async function saveSpecies(companion: Companion, next: Character): Promise<void> {
   if (companion.disposed || companion.saving) return;
   companion.saving = true;
   paintSaveStatus(companion, 'Saving…', true);
@@ -277,6 +289,221 @@ async function saveSpecies(companion: Companion, next: Pokemon): Promise<void> {
 }
 
 speciesSearch.addEventListener('input', (): void => { speciesIndex = 0; renderSpecies(); });
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+function hideToast(): void {
+  clearTimeout(toastTimer);
+  if (spritesToast.matches(':popover-open')) spritesToast.hidePopover();
+}
+
+// Sits just above the Sprites menu, or above the Sprites button while the menu is closed.
+function placeToast(): void {
+  const gap: number = 8;
+  const anchor: HTMLElement = spritesPopup.matches(':popover-open') ? spritesPopup : element('sprites-button');
+  const height: number = spritesToast.getBoundingClientRect().height;
+  spritesToast.style.top = `${Math.max(16, anchor.getBoundingClientRect().top - gap - height)}px`;
+}
+
+// While the menu is open the toast lives inside it, so clicking the toast is not an outside click that closes the menu.
+function hostToast(): void {
+  const host: HTMLElement = spritesPopup.matches(':popover-open') ? spritesPopup : spritesToastHome;
+  if (spritesToast.parentElement === host) return;
+  hideToast();
+  host.append(spritesToast);
+}
+
+// Messages about sprites appear as a short popup; errors stay longer.
+function notify(message: string, isError: boolean = false): void {
+  hostToast();
+  spritesToastText.textContent = message;
+  spritesToast.dataset.error = String(isError);
+  spritesToast.setAttribute('role', isError ? 'alert' : 'status');
+  if (!spritesToast.matches(':popover-open')) spritesToast.showPopover();
+  placeToast();
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, isError ? 8000 : 4000);
+}
+
+element('sprites-toast-close').addEventListener('click', hideToast);
+spritesImport.addEventListener('click', (): void => spritesImportInput.click());
+spritesImportInput.addEventListener('change', async (): Promise<void> => {
+  const files: File[] = Array.from(spritesImportInput.files ?? []);
+  spritesImportInput.value = '';
+  if (files.length === 0) return;
+  spritesImport.disabled = true;
+  try {
+    const { character, added, note }: ImportResult = await importSprites(files);
+    renderSprites();
+    if (added) reloadChoices();
+    notify(added ? `Imported ${character.name}.${note ? ` ${note}` : ''}` : `${character.name} is already imported.`);
+  } catch (error: unknown) {
+    notify(error instanceof Error ? error.message : String(error), true);
+  } finally {
+    spritesImport.disabled = false;
+  }
+});
+spritesPopup.addEventListener('beforetoggle', (event: Event): void => {
+  if ((event as ToggleEvent).newState === 'open') {
+    hideToast();
+    renderSprites();
+    return;
+  }
+  if (spritesPopup.contains(spritesToast)) {
+    hideToast();
+    spritesToastHome.append(spritesToast);
+  }
+});
+spritesHelpToggle.addEventListener('click', (): void => {
+  const show: boolean = spritesHelp.hidden;
+  spritesHelp.hidden = !show;
+  spritesHelpToggle.setAttribute('aria-expanded', String(show));
+});
+
+// A saved choice that names a pack that is gone falls back to the default; one that names a pack that came back is used again.
+function reloadChoices(): void {
+  for (const companion of companions.values()) {
+    if (!companion.saving) void loadChoice(companion);
+  }
+}
+
+const ICON_CHECK: string = 'M5 12l5 5L20 7';
+const ICON_PENCIL: string = 'M17 3l4 4L7.5 20.5 2 22l1.5-5.5L17 3zM15 5l4 4';
+const ICON_TRASH: string = 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3';
+
+function setIcon(button: HTMLButtonElement, label: string, path: string): void {
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  // Constant markup: path is one of the constants above, never user data.
+  button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}" /></svg>`;
+}
+
+function iconButton(label: string, path: string): HTMLButtonElement {
+  const button: HTMLButtonElement = document.createElement('button');
+  button.type = 'button';
+  button.className = 'icon-button';
+  setIcon(button, label, path);
+  return button;
+}
+
+function spriteRow(character: Character): HTMLLIElement {
+  const row: HTMLLIElement = document.createElement('li');
+  row.dataset.id = String(character.id);
+  const idle: SpriteAnimation = character.animations.idle;
+  const fit: number = Math.min(48 / idle.width, 48 / idle.height);
+  const zoom: number = fit >= 1 ? Math.floor(fit) : fit;
+  const thumb: HTMLSpanElement = document.createElement('span');
+  thumb.className = 'sprite-thumb';
+  thumb.style.width = `${idle.width * zoom}px`;
+  thumb.style.height = `${idle.height * zoom}px`;
+  thumb.style.backgroundImage = `url("${idle.path}")`;
+  thumb.style.backgroundSize = `${idle.width * idle.columns * zoom}px auto`;
+  thumb.style.backgroundPosition = `0 ${-idle.row * idle.height * zoom}px`;
+  const box: HTMLSpanElement = document.createElement('span');
+  box.className = 'sprite-thumb-box';
+  box.setAttribute('aria-hidden', 'true');
+  box.append(thumb);
+  const nameText: HTMLSpanElement = document.createElement('span');
+  nameText.className = 'sprite-name';
+  nameText.textContent = character.name;
+  const nameInput: HTMLInputElement = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.maxLength = 40;
+  nameInput.setAttribute('aria-label', `Name of ${character.name}`);
+  const rename: HTMLButtonElement = iconButton(`Edit name of ${character.name}`, ICON_PENCIL);
+  const remove: HTMLButtonElement = iconButton(`Delete ${character.name}`, ICON_TRASH);
+  const nameRow: HTMLDivElement = document.createElement('div');
+  nameRow.className = 'sprite-name-row';
+  nameRow.append(nameText, rename, remove);
+  const counts: HTMLParagraphElement = document.createElement('p');
+  counts.className = 'sprite-counts';
+  counts.textContent = `Frames: ${PACK_ANIMATIONS.map((animation: PackAnimationName): string => `${animation} ${character.animations[animation].columns}`).join(' · ')}`;
+  counts.title = 'Number of pictures (frames) in each animation';
+  const fields: HTMLDivElement = document.createElement('div');
+  fields.className = 'sprite-fields';
+  fields.append(nameRow, counts);
+  row.append(box, fields);
+  let editing: boolean = false;
+  const setEditing = (next: boolean): void => {
+    editing = next;
+    if (next) {
+      nameInput.value = character.name;
+      nameText.replaceWith(nameInput);
+      setIcon(rename, `Save name for ${character.name}`, ICON_CHECK);
+      nameInput.focus();
+      nameInput.select();
+      return;
+    }
+    nameInput.replaceWith(nameText);
+    setIcon(rename, `Edit name of ${character.name}`, ICON_PENCIL);
+  };
+  rename.addEventListener('click', (): void => {
+    if (editing) void renameSprite(character, nameInput.value);
+    else setEditing(true);
+  });
+  nameInput.addEventListener('keydown', (event: KeyboardEvent): void => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void renameSprite(character, nameInput.value);
+    } else if (event.key === 'Escape') {
+      // Cancel the edit without closing the whole popup.
+      event.preventDefault();
+      event.stopPropagation();
+      setEditing(false);
+      rename.focus();
+    }
+  });
+  const setConfirming = (confirming: boolean): void => {
+    const label: string = confirming ? `Confirm delete ${character.name}` : `Delete ${character.name}`;
+    remove.dataset.danger = String(confirming);
+    remove.setAttribute('aria-label', label);
+    remove.title = label;
+  };
+  remove.addEventListener('blur', (): void => setConfirming(false));
+  remove.addEventListener('click', (): void => {
+    if (remove.dataset.danger !== 'true') {
+      setConfirming(true);
+      notify(`Press the red button again to delete ${character.name}.`);
+      return;
+    }
+    void deleteSprite(character);
+  });
+  return row;
+}
+
+function renderSprites(): void {
+  spritesEmpty.hidden = userCharacters.length !== 0;
+  spritesList.replaceChildren(...userCharacters.map(spriteRow));
+}
+
+async function renameSprite(character: Character, requested: string): Promise<void> {
+  try {
+    await renamePack(character, requested);
+    for (const companion of companions.values()) {
+      if (companion.species !== character) continue;
+      companion.select.title = `Change Pokémon: ${character.name}`;
+      animateSprite(companion);
+    }
+    if (speciesOwner) renderSpecies();
+    renderSprites();
+    notify(`Renamed to ${character.name}.`);
+    spritesList.querySelector<HTMLButtonElement>(`li[data-id="${String(character.id)}"] button`)?.focus();
+  } catch (error: unknown) {
+    notify(error instanceof Error ? error.message : String(error), true);
+  }
+}
+
+async function deleteSprite(character: Character): Promise<void> {
+  try {
+    await deletePack(character);
+    reloadChoices();
+    if (speciesOwner) renderSpecies();
+    renderSprites();
+    notify(`Deleted ${character.name}.`);
+    spritesImport.focus();
+  } catch (error: unknown) {
+    notify(error instanceof Error ? error.message : String(error), true);
+  }
+}
 speciesPanel.addEventListener('keydown', (event: KeyboardEvent): void => {
   if (event.isComposing) return;
   if (event.target === speciesSearch && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
@@ -663,7 +890,7 @@ async function loadChoice(companion: Companion): Promise<void> {
       })
     ]) as { value: unknown }[];
     if (companion.disposed || revision !== companion.choiceRevision || companion.saving) return;
-    const species: Pokemon | undefined = findCharacter(result.value);
+    const species: Character | undefined = findCharacter(result.value);
     companion.species = species ?? POKEMON[defaultPokemon(companion.row.id, POKEMON.length)];
     companion.workAnimation = work.value === 'walk' || work.value === 'tumbleback' ? work.value : 'shock';
     companion.select.title = `Change Pokémon: ${companion.species.name}`;
@@ -685,7 +912,7 @@ function createCompanion(row: AgentRow, storageKey: string): Companion {
   // This is constant markup. Agent names and all host data use textContent below.
   card.innerHTML = '<div class="card-top"><button class="drag-grip" type="button" disabled title="Drag to rearrange, or use Arrow Up and Arrow Down">⠿</button><div class="identity"><h2></h2></div><span class="state"><span class="state-label"></span></span></div><div class="sprite-area"><button type="button" class="habitat"><span class="ground" aria-hidden="true"></span><span class="actor" aria-hidden="true"><span class="sprite"></span></span><span class="signal" aria-hidden="true"></span></button><button type="button" class="agent-icon" data-agent="unknown"></button><button type="button" class="species-control species-picker" aria-haspopup="dialog" aria-expanded="false" aria-controls="species-panel" title="Change Pokémon"><span class="pokeball" aria-hidden="true"></span></button></div>';
   const select: HTMLButtonElement = card.querySelector('.species-picker')!;
-  const species: Pokemon = POKEMON[defaultPokemon(row.id, POKEMON.length)];
+  const species: Character = POKEMON[defaultPokemon(row.id, POKEMON.length)];
   const workSelect: HTMLFieldSetElement = document.createElement('fieldset');
   const dialogue: HTMLParagraphElement = document.createElement('p');
   dialogue.className = 'companion-dialogue';
@@ -1143,6 +1370,9 @@ async function start(): Promise<void> {
   });
   window.addEventListener('focus', scheduleRefresh);
   window.addEventListener('pageshow', scheduleRefresh);
+  await loadUserCharacters().catch((error: unknown): void => {
+    notify(`Imported sprites could not be loaded: ${error instanceof Error ? error.message : String(error)}`, true);
+  });
   await loadManualOrder();
   await refresh();
 }

@@ -33,7 +33,9 @@ test('footer power controls stay accessible and credits exclude usage instructio
   assert.match(footer, /id="audio-disable"/);
   assert.match(footer, /id="credits-button"[^>]*popovertarget="credits-popup"/);
   assert.doesNotMatch(html.match(/<main>[\s\S]*?<\/main>/)![0], /id="audio-enable"|id="credits-button"/);
-  assert.match(css, /\.bottom-bar-controls \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(css, /\.bottom-bar-controls \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
+  assert.match(footer, /id="sprites-button"[^>]*popovertarget="sprites-popup"[^>]*aria-label="My sprites"[\s\S]*?<\/svg><span>Sprites<\/span>/);
+  assert.match(html, /<div id="sprites-popup" popover="auto" role="dialog" aria-labelledby="sprites-title">/);
   assert.match(css, /\.bottom-bar-controls > button\[hidden\] \{ display: none; \}/);
   assert.match(css, /\.audio-controls \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
   assert.match(css, /\.audio-controls button \{[^}]*width: 100%;/);

@@ -52,6 +52,12 @@ Bulbasaur, Charmander, Squirtle, Pikachu, Jigglypuff, Meowth, Psyduck, Gengar, C
 
 The Poké Ball opens a battle-style popup. Choose **Pokémon** to search species, or **Work** to choose Pikachu's Walk/Shock/Tumble work animation. Work is currently available for Pikachu only. Arrow keys move the cursor; Enter chooses an option. Escape closes the popup. A successful choice saves and closes the popup; failures keep it open for retry. Tumble plays left to right, then TumbleBack plays right to left, looping every 3.6 seconds. The work animation choice saves per agent; Shock remains the default. Other Pokémon keep their existing walking animation.
 
+## Your own sprites
+
+Open **Sprites** in the bottom bar, press the upload button and select one `.zip` of a sprite folder. The folder holds `pack.json` (your own art) or `AnimData.xml` (a [PMD SpriteCollab](https://github.com/PMDCollab/SpriteCollab) folder) together with its PNG sheets. Loose files and other archive types (RAR, 7z, tar) are not accepted. The **i** button next to the title shows a short guide. Imported sprites are saved on this machine only. You can rename them (pencil) and delete them (trash, then confirm) in the same popup, and messages appear just above it.
+
+The full guide, with the `pack.json` format, the frame layout, limits and what each message means, is in [docs/SPRITES.md](docs/SPRITES.md).
+
 ## Arrange agents
 
 Use the **Filter and sort agents** icon beside Pause to open status and sort options. Filter by Working, Needs help, or Waiting / Done; **All statuses** restores the full roster, including agents without a recognized status. Waiting / Done shows both states without changing their card status or animation. Unreported statuses are never assumed to be done. Filtered counts show matching/total agents. The active status appears beside the icon; click its × to clear only the filter, keeping your sort and order. Empty projects disappear, but saved order and collapsed groups are retained. Status changes update matches immediately. Filter and sort choices last until the panel reloads. Press Escape, click outside, or click the icon again to close the popup.

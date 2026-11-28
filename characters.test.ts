@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findCharacter, hasWorkChoices } from './panel/characters.ts';
+import { findCharacter, hasWorkChoices, type Character } from './panel/characters.ts';
 import { POKEMON, type Pokemon } from './panel/sprites.ts';
 
 test('built-in ids are unique', (): void => {
@@ -21,9 +21,9 @@ test('only Pikachu has work choices among the built-ins', (): void => {
 });
 
 test('a sheet set missing any work sheet has no work choices', (): void => {
-  const pikachu: Pokemon = findCharacter(25)!;
+  const pikachu: Character = findCharacter(25)!;
   for (const name of ['shock', 'tumble', 'tumbleback'] as const) {
-    const animations: Pokemon['animations'] = { ...pikachu.animations };
+    const animations: Character['animations'] = { ...pikachu.animations };
     delete animations[name];
     assert.equal(hasWorkChoices({ ...pikachu, animations }), false, name);
   }
