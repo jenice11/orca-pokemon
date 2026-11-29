@@ -207,7 +207,7 @@ summary { cursor: pointer; }
 #sprites-empty { margin: 8px 0 0; }
 #sprites-list { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 #sprites-list li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 8px; align-items: start; padding-top: 8px; border-top: 1px solid var(--orca-border, #363a43); }
-.sprite-thumb-box { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; background: var(--orca-accent, #292e38); border-radius: 4px; }
+.sprite-thumb-box { display: flex; flex: none; align-items: center; justify-content: center; background: var(--orca-accent, #292e38); border-radius: 4px; }
 .sprite-thumb { display: block; background-repeat: no-repeat; image-rendering: pixelated; }
 .sprite-fields { display: grid; gap: 4px; min-width: 0; }
 .sprite-fields input { flex: 1; width: 100%; min-width: 0; height: 32px; }
