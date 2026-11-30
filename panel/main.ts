@@ -1164,6 +1164,8 @@ async function start(): Promise<void> {
   await loadUserCharacters().catch((error: unknown): void => {
     notifySprites(`Imported sprites could not be loaded: ${error instanceof Error ? error.message : String(error)}`, true);
   });
+  // A refresh from pageshow or focus may have made cards before the imported sprites were loaded.
+  reloadChoices();
   await loadManualOrder();
   await refresh();
 }

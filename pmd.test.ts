@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { finishPmd, measureAnimation, resolveAnimation, type PmdBuilt, type PmdEntry } from './panel/pmd.ts';
+import { finishPmd, measureAnimation, resolveAnimation, workSheetFits, type PmdBuilt, type PmdEntry } from './panel/pmd.ts';
 
 function entry(overrides: Partial<PmdEntry> = {}): PmdEntry {
   return { name: 'Walk', width: 4, height: 4, ticks: [6, 12], ...overrides };
@@ -42,6 +42,16 @@ test('work sheets are measured over every direction', (): void => {
   const pixels: Uint8ClampedArray = sheet(8, 8, [[1, 1], [6, 6]]);
   const shock: PmdBuilt = measureAnimation('Shock', entry({ name: 'Shock' }), 8, 8, pixels);
   assert.deepEqual(shock.bounds, { left: 1, top: 1, right: 3, bottom: 3 });
+});
+
+test('work sheets need 8 Shock rows and 2 Tumble frames', (): void => {
+  const frame: PmdEntry = entry({ width: 4, height: 4 });
+  assert.equal(workSheetFits('Shock', frame, 4, 32), true);
+  assert.equal(workSheetFits('Shock', frame, 4, 28), false);
+  assert.equal(workSheetFits('Tumble', frame, 8, 4), true);
+  assert.equal(workSheetFits('Tumble', frame, 4, 4), false);
+  assert.equal(workSheetFits('TumbleBack', frame, 4, 32), false);
+  assert.equal(workSheetFits('Shock', entry({ width: 0 }), 4, 4), true, 'A bad frame size is reported by measureAnimation.');
 });
 
 test('measureAnimation rejects sheets that do not match AnimData.xml', (): void => {

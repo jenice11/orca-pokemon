@@ -2,10 +2,10 @@ import { userCharacters, type Character } from './characters.ts';
 import {
   MAX_MANIFEST_BYTES, MAX_PACK_BYTES, MAX_SHEET_BYTES, PACK_ANIMATIONS,
   autoScale, checkSheet, opaqueBounds, packId, packName, parsePack, readPngSize, sheetNames,
-  type Measured, type PackAnimation, type PackAnimationName, type PackManifest
+  type Measured, type PackAnimation, type PackManifest
 } from './pack.ts';
 import {
-  PMD_REQUIRED, PMD_WORK, finishPmd, measureAnimation, parseAnimData, resolveAnimation,
+  PMD_REQUIRED, PMD_WORK, finishPmd, measureAnimation, parseAnimData, resolveAnimation, workSheetFits,
   type PmdBuilt, type PmdEntry
 } from './pmd.ts';
 import type { SpriteAnimation } from './sprites.ts';
@@ -268,12 +268,18 @@ async function importPmd(files: SpriteFile[]): Promise<ImportResult> {
     const entry: PmdEntry | undefined = resolveAnimation(entries, requested);
     if (entry && files.some((file: SpriteFile): boolean => file.name === `${entry.name}-Anim.png`)) work.set(requested, entry);
   }
-  const hasWork: boolean = work.size === PMD_WORK.length;
-  if (hasWork) for (const [requested, entry] of work) wanted.set(requested, entry);
+  const hasWorkSheets: boolean = work.size === PMD_WORK.length;
+  if (hasWorkSheets) for (const [requested, entry] of work) wanted.set(requested, entry);
   const names: string[] = [...new Set([...wanted.values()].map((entry: PmdEntry): string => `${entry.name}-Anim.png`))];
   const bytes: Uint8Array<ArrayBuffer>[] = await readSheets(files, names, hint);
   const { blobs, pixels }: { blobs: Map<string, Blob>; pixels: Map<string, ImageData> } =
     await decodeAll(names, bytes, readPngSize);
+  // The sheets of a partial set were not read, so only a full set is measured.
+  const hasWork: boolean = hasWorkSheets && [...work].every(([requested, entry]: [string, PmdEntry]): boolean => {
+    const image: ImageData = pixels.get(`${entry.name}-Anim.png`)!;
+    return workSheetFits(requested, entry, image.width, image.height);
+  });
+  if (hasWorkSheets && !hasWork) for (const requested of work.keys()) wanted.delete(requested);
   const built: Record<string, PmdBuilt> = {};
   for (const [requested, entry] of wanted) {
     const image: ImageData = pixels.get(`${entry.name}-Anim.png`)!;
@@ -285,7 +291,10 @@ async function importPmd(files: SpriteFile[]): Promise<ImportResult> {
     animations[requested.toLowerCase()] = { blob: blobs.get(`${entry.name}-Anim.png`)!, ...built[requested.toLowerCase()].geometry };
   }
   const identity: object = [...wanted].map(([requested, entry]: [string, PmdEntry]): object => ({ requested, file: entry.name, width: entry.width, height: entry.height, ticks: entry.ticks }));
-  const note: string = hasWork ? 'Use the pencil to name it.' : 'Use the pencil to name it. No Work animations: they need the Shock, Tumble and TumbleBack sheets.';
+  const noWork: string = hasWorkSheets
+    ? 'they need 8 direction rows in Shock and at least 2 frames in Tumble and TumbleBack'
+    : 'they need the Shock, Tumble and TumbleBack sheets';
+  const note: string = hasWork ? 'Use the pencil to name it.' : `Use the pencil to name it. No Work animations: ${noWork}.`;
   return keepPack({ id: await packId({ pmd: identity }, bytes), name: 'PMD sprite', scale, animations }, note);
 }
 

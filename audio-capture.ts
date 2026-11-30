@@ -229,7 +229,6 @@ export class AudioCapture {
     clearTimeout(this.silence);
     clearTimeout(this.termination);
     this.termination = undefined;
-    for (const deadline of this.pendingPosts) clearTimeout(deadline);
     this.framePostPending = false;
   }
 
@@ -252,7 +251,8 @@ export class AudioCapture {
       const publication: void | Promise<void> = this.publish(event, payload);
       if (publication === undefined) return;
       if (event === 'audio.frame') this.framePostPending = true;
-      const deadline: ReturnType<typeof setTimeout> = setTimeout(failed, 5000);
+      // A post that never settles must not hold its slot forever.
+      const deadline: ReturnType<typeof setTimeout> = setTimeout((): void => { this.pendingPosts.delete(deadline); failed(); }, 5000);
       deadline.unref();
       this.pendingPosts.add(deadline);
       const delivered: () => void = (): void => {

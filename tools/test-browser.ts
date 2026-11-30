@@ -38,6 +38,8 @@ const scenarios: Scenario[] = [
   { module: 'sprite-import-browser', method: 'verifyPmdErrors' },
   { module: 'sprite-import-browser', method: 'verifyZip' },
   { module: 'sprite-import-browser', method: 'verifyPmdUi' },
+  { module: 'sprite-import-browser', method: 'verifyPmdSmallWork' },
+  { module: 'sprite-import-browser', method: 'prepareSlowLoad', query: '?slow-sprite-load', reloadMethod: 'verifySlowLoad' },
   { module: 'audio-browser', method: 'run' },
   { module: 'autostart-browser', method: 'windowsFallback', query: '?windows-audio' },
   { module: 'autostart-browser', method: 'consent', reloadMethod: 'remembered' },

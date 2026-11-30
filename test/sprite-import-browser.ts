@@ -391,6 +391,43 @@ export async function verifyPmdUi(): Promise<string> {
   return 'PMD sprites import from the menu and keep the Work menu rule';
 }
 
+// A Shock sheet that is one row tall must not give the sprite a Work menu.
+export async function verifyPmdSmallWork(): Promise<string> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  const { xml, files } = await folderFiles(25, ['Walk', 'Idle', 'Sleep', 'Shock', 'Tumble', 'TumbleBack']);
+  const shockHeight: number = (await decodeSheet(files.find((file: File): boolean => file.name === 'Shock-Anim.png')!)).height;
+  const document_: XMLDocument = new DOMParser().parseFromString(xml, 'application/xml');
+  for (const anim of Array.from(document_.querySelectorAll('AnimData > Anims > Anim'))) {
+    if (anim.querySelector(':scope > Name')!.textContent === 'Shock') anim.querySelector(':scope > FrameHeight')!.textContent = String(shockHeight);
+  }
+  const small: File[] = [new File([new XMLSerializer().serializeToString(document_)], 'AnimData.xml', { type: 'text/xml' }), ...files.slice(1)];
+  await openSprites();
+  await importFiles(small, /^Imported PMD sprite\. Use the pencil to name it\. No Work animations: they need 8 direction rows in Shock and at least 2 frames in Tumble and TumbleBack\.$/);
+  await closeSprites();
+  await pickInPicker('PMD sprite');
+  await until((): boolean => cardTitle() === 'Change Pokémon: PMD sprite');
+  (document.querySelector('.species-picker') as HTMLButtonElement).click();
+  check(button('battle-fight').disabled, 'A Shock sheet with fewer than 8 rows must not offer the Work menu.');
+  await deleteDatabase();
+  return 'a too small Shock sheet imports without Work';
+}
+
+// The first roster refresh runs before the slow sprite load ends; the saved choice must still show the imported sprite.
+export async function prepareSlowLoad(): Promise<void> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 800); });
+  await importFiles(await fixtureFiles(), /^Imported Test Mon\./);
+  await pickInPicker('Test Mon');
+  await until((): boolean => cardTitle() === 'Change Pokémon: Test Mon');
+}
+
+export async function verifySlowLoad(): Promise<string> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  await until((): boolean => cardTitle() === 'Change Pokémon: Test Mon' && spriteImage().includes('blob:'));
+  await deleteDatabase();
+  return 'a saved imported sprite shows after a slow sprite load';
+}
+
 async function deleteDatabase(): Promise<void> {
   await new Promise<void>((resolve: () => void, reject: (reason: Error) => void): void => {
     const request: IDBOpenDBRequest = indexedDB.deleteDatabase('pokemon-agents.sprites');

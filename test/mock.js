@@ -81,3 +81,19 @@ window.orca = {
   on(event, handler) { listeners.set(event, [...listeners.get(event) ?? [], handler]); },
   storage: { onDidChange(handler) { storageListeners.push(handler); } }
 };
+// Test fixture only: a slow IndexedDB read, so the imported sprites arrive after the first roster refresh.
+if (new URL(location.href).searchParams.has('slow-sprite-load')) {
+  const getAll = IDBObjectStore.prototype.getAll;
+  IDBObjectStore.prototype.getAll = function (...args) {
+    return new Proxy(getAll.apply(this, args), {
+      set(target, property, value) {
+        target[property] = property === 'onsuccess' ? (event) => setTimeout(() => value(event), 600) : value;
+        return true;
+      },
+      get(target, property) {
+        const value = target[property];
+        return typeof value === 'function' ? value.bind(target) : value;
+      }
+    });
+  };
+}

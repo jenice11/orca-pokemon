@@ -2,6 +2,7 @@ import { autoScale, opaqueBounds, type Bounds, type Measured } from './pack.ts';
 
 export const PMD_REQUIRED: readonly string[] = ['Walk', 'Idle', 'Sleep'];
 export const PMD_WORK: readonly string[] = ['Shock', 'Tumble', 'TumbleBack'];
+const SHOCK_DIRECTIONS: number = 8;
 
 export interface PmdEntry {
   name: string;
@@ -59,6 +60,14 @@ export function resolveAnimation(entries: Map<string, PmdEntry>, name: string): 
     if (entry.copyOf === undefined) return entry;
     current = entry.copyOf;
   }
+}
+
+// Shock plays one row per direction and Tumble moves across its frames; a smaller sheet draws blank frames or NaN offsets.
+export function workSheetFits(requested: string, entry: PmdEntry, sheetWidth: number, sheetHeight: number): boolean {
+  // A frame size that is not positive is reported by measureAnimation.
+  if (entry.width <= 0 || entry.height <= 0) return true;
+  if (requested === 'Shock') return Math.floor(sheetHeight / entry.height) >= SHOCK_DIRECTIONS;
+  return Math.floor(sheetWidth / entry.width) >= 2;
 }
 
 // Same rules as tools/bundle-sprites.py: Walk and TumbleBack use row 2, the rest row 0; durations are 1/60 s ticks.

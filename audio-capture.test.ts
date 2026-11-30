@@ -602,3 +602,32 @@ test('helper stderr is shown when the helper exits or never starts', (): void =>
   fixture.child.emit('close', 1);
   assert.equal(statuses.at(-1)!.message, 'Audio helper exited (1). Add-Type : constrained language mode Close and reopen the panel to retry.');
 });
+
+test('posts that never settle free their slots at their deadline, so capture can start again', (context: TestContext): void => {
+  context.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const fixture: ReturnType<typeof childFixture> = childFixture();
+  const capture: AudioCapture = new AudioCapture((): Promise<void> => new Promise<void>((): void => {}), (): ChildProcessWithoutNullStreams => fixture.child, 'darwin');
+  try {
+    capture.start(session);
+    fixture.child.stdout.emit('data', '{"type":"ready"}\n' + JSON.stringify({ type: 'frame', ...frame }) + '\n');
+    context.mock.timers.tick(5000);
+    assert.equal(capture.status().state, 'error');
+    fixture.child.emit('close', 1);
+    assert.equal(capture.start(session).state, 'starting', 'Stuck posts of the old session must not block the next start.');
+  } finally { void capture.dispose(true); }
+});
+
+test('stopping capture does not cancel the deadlines of posts that never settle', (context: TestContext): void => {
+  context.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const fixture: ReturnType<typeof childFixture> = childFixture();
+  const capture: AudioCapture = new AudioCapture((): Promise<void> => new Promise<void>((): void => {}), (): ChildProcessWithoutNullStreams => fixture.child, 'darwin');
+  try {
+    capture.start(session);
+    fixture.child.stdout.emit('data', '{"type":"ready"}\n' + JSON.stringify({ type: 'frame', ...frame }) + '\n');
+    context.mock.timers.tick(1000);
+    capture.stop(session);
+    fixture.child.emit('close', 0);
+    context.mock.timers.tick(5000);
+    assert.equal(capture.start(session).state, 'starting', 'Four stuck posts must not block the next start for good.');
+  } finally { void capture.dispose(true); }
+});
