@@ -35,7 +35,7 @@ Bulbasaur, Charmander, Squirtle, Pikachu, Jigglypuff, Meowth, Psyduck, Gengar, C
 | --- | --- |
 | Live companions | Status-driven animations for working, blocked, waiting, and done terminal agents |
 | Click to focus | Switches to the exact agent terminal using a freshly resolved Orca handle |
-| 22 Pokémon | Pick a species per workspace and pane; Pikachu also has Walk, Shock, and Tumble work animations |
+| 22 Pokémon | Pick a species per workspace and pane; Pikachu has Walk, Shock, and Tumble work animations, and imported sprites offer every animation in their zip |
 | Project controls | Group, filter, sort, collapse, and manually reorder agents and projects |
 | Accessible controls | Keyboard navigation, status labels, a motion toggle, and reduced-motion support |
 | Offline sprites | 69 bundled animation sheets; no runtime downloads, telemetry, or external requests |
@@ -50,11 +50,11 @@ Bulbasaur, Charmander, Squirtle, Pikachu, Jigglypuff, Meowth, Psyduck, Gengar, C
 3. Click the Poké Ball in the sprite area's lower-left corner, then choose Pokémon to search names (case-insensitive). The current species is marked. Use Arrow Up/Down and Enter to choose, or Escape to close. Choosing saves immediately, updates the sprite, closes the picker, and returns focus to the Poké Ball. Right-clicking the Pokémon opens search directly. Failed saves keep the previous species, show an error, and leave search usable. Clicking outside dismisses without taking focus.
 4. Use **Pause** to stop animations, or **Refresh** to reconcile the roster and refresh permitted audio capture.
 
-The Poké Ball opens a battle-style popup. Choose **Pokémon** to search species, or **Work** to choose Pikachu's Walk/Shock/Tumble work animation. Work is currently available for Pikachu only. Arrow keys move the cursor; Enter chooses an option. Escape closes the popup. A successful choice saves and closes the popup; failures keep it open for retry. Tumble plays left to right, then TumbleBack plays right to left, looping every 3.6 seconds. The work animation choice saves per agent; Shock remains the default. Other Pokémon keep their existing walking animation.
+The Poké Ball opens a battle-style popup. Choose **Pokémon** to search species, or **Work** to pick the animation the sprite plays while its agent works. Work lists Walk first, then the other animations the sprite has: Shock and Tumble for Pikachu, and any extra animation of a sprite you imported. Sprites with only Walk, Idle and Sleep have no Work menu. Arrow keys move the cursor; Enter chooses an option. Escape closes the popup. A successful choice saves and closes the popup; failures keep it open for retry. Shock turns in eight directions. Tumble plays left to right, then TumbleBack plays right to left, looping every 3.6 seconds. Every other animation loops in place. The work animation choice saves per agent; Shock remains the default when the sprite has it, otherwise Walk.
 
 ## Your own sprites
 
-Open **Sprites** in the bottom bar, press the upload button and select one `.zip` of a sprite folder. The folder holds `pack.json` (your own art) or `AnimData.xml` (a [PMD SpriteCollab](https://github.com/PMDCollab/SpriteCollab) folder) together with its PNG sheets. Loose files and other archive types (RAR, 7z, tar) are not accepted. The **i** button next to the title shows a short guide. Imported sprites are saved on this machine only. You can rename them (pencil) and delete them (trash, then confirm) in the same popup, and messages appear just above it.
+Open **Sprites** in the bottom bar, press the upload button and select one `.zip` of a sprite folder. The folder holds `pack.json` (your own art) or `AnimData.xml` (a [PMD SpriteCollab](https://github.com/PMDCollab/SpriteCollab) folder) together with its PNG sheets. Loose files and other archive types (RAR, 7z, tar) are not accepted. If the zip has animations besides Walk, Idle and Sleep, you can **Import everything** or **Choose animations…** (pick each one, or Select all); only the chosen ones are stored. The **i** button next to the title shows a short guide. Imported sprites are saved on this machine only. You can rename them (pencil), customize them (sliders: speed, idle animation and done animation) and delete them (trash, then confirm) in the same popup, and messages appear just above it.
 
 The full guide, with the `pack.json` format, the frame layout, limits and what each message means, is in [docs/SPRITES.md](docs/SPRITES.md).
 

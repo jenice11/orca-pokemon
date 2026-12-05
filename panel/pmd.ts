@@ -1,4 +1,4 @@
-import { autoScale, opaqueBounds, type Bounds, type Measured } from './pack.ts';
+import { autoScale, opaqueBounds, sheetScale, type Bounds, type Measured } from './pack.ts';
 
 export const PMD_REQUIRED: readonly string[] = ['Walk', 'Idle', 'Sleep'];
 export const PMD_WORK: readonly string[] = ['Shock', 'Tumble', 'TumbleBack'];
@@ -98,18 +98,16 @@ export function measureAnimation(requested: string, entry: PmdEntry, sheetWidth:
   };
 }
 
-// Idle hover adjustment, one scale for the sprite, and per-sheet scales for the work sheets.
+// Idle hover adjustment, one scale for the sprite, and per-sheet scales for every other sheet (Shock, Tumble, extras).
 export function finishPmd(built: Record<string, PmdBuilt>): number {
   const { walk, idle, sleep }: Record<string, PmdBuilt> = built;
   idle.geometry.bottomOffset = Math.min(idle.geometry.bottomOffset, Math.floor((idle.geometry.height - walk.geometry.height) / 2) + walk.geometry.bottomOffset);
   const measured = (item: PmdBuilt): Measured => ({ animation: item.geometry, bounds: item.bounds, bottomOffset: item.geometry.bottomOffset });
   const scale: number = autoScale(measured(walk), measured(idle), measured(sleep));
-  for (const name of ['shock', 'tumble', 'tumbleback']) {
-    const item: PmdBuilt | undefined = built[name];
-    if (!item) continue;
-    const { geometry, bounds }: PmdBuilt = item;
-    geometry.scale = Math.min(scale, 88 / (2 * Math.max(geometry.width / 2 - bounds.left, bounds.right - geometry.width / 2)), 50 / (bounds.bottom - bounds.top));
-    if (name === 'shock') continue;
+  for (const [name, { geometry, bounds }] of Object.entries(built)) {
+    if (name === 'walk' || name === 'idle' || name === 'sleep') continue;
+    geometry.scale = sheetScale(scale, geometry.width, bounds);
+    if (name !== 'tumble' && name !== 'tumbleback') continue;
     geometry.rotatedBottomOffsets = [(geometry.height + geometry.width) / 2 - bounds.right, (geometry.height - geometry.width) / 2 + bounds.left];
   }
   return scale;

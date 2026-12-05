@@ -1,7 +1,7 @@
 import { autoScale, opaqueBounds, type Measured, type PackAnimation } from '../panel/pack.ts';
 import { POKEMON, type Pokemon, type SpriteAnimation } from '../panel/sprites.ts';
-import { parseAnimData, resolveAnimation } from '../panel/pmd.ts';
-import { decodeSheet, importSprites } from '../panel/user-sprites.ts';
+import { parseAnimData, resolveAnimation, type PmdEntry } from '../panel/pmd.ts';
+import { decodeSheet, inspectSprites, type ImportResult } from '../panel/user-sprites.ts';
 import { realZip } from './real-zip.ts';
 import { makeZip, type FixtureEntry } from './zip-fixture.ts';
 
@@ -70,6 +70,14 @@ async function asZip(files: File[]): Promise<File> {
   return new File([await makeZip(entries)], 'sprite.zip', { type: 'application/zip' });
 }
 
+// The same as the menu's Import everything.
+async function importSprites(files: File[]): Promise<ImportResult> {
+  const inspection = await inspectSprites(files);
+  const { keys, skipped } = inspection.everything();
+  return inspection.finish(keys, skipped);
+}
+
+// Sends the zip through the menu. A zip with extra animations stops at the prompt, where this chooses Import everything.
 async function importFiles(files: File[], expected: RegExp, wrap: boolean = true): Promise<void> {
   const sent: File[] = wrap && !(files.length === 1 && files[0].name.endsWith('.zip')) ? [await asZip(files)] : files;
   const transfer: DataTransfer = new DataTransfer();
@@ -77,6 +85,8 @@ async function importFiles(files: File[], expected: RegExp, wrap: boolean = true
   const input: HTMLInputElement = document.getElementById('sprites-import-input') as HTMLInputElement;
   input.files = transfer.files;
   input.dispatchEvent(new Event('change'));
+  await until((): boolean => expected.test(status()) || !document.getElementById('sprites-prompt')!.hidden);
+  if (!document.getElementById('sprites-prompt')!.hidden) button('import-everything').click();
   await until((): boolean => expected.test(status()));
 }
 
@@ -143,7 +153,7 @@ export async function run(): Promise<string[]> {
   const idA: string = rowId()[0];
   check(row(idA).querySelector('.sprite-counts')!.textContent === 'Frames: walk 4 · idle 4 · sleep 4', 'Frame counts must be shown with a label.');
   check((row(idA).querySelector('.sprite-thumb') as HTMLElement).style.backgroundImage.includes('blob:'), 'The thumbnail must use the idle sheet.');
-  for (const control of Array.from(popup().querySelectorAll<HTMLButtonElement>('button'))) {
+  for (const control of Array.from(popup().querySelectorAll<HTMLButtonElement>('button')).filter((candidate: HTMLButtonElement): boolean => !candidate.closest('[hidden]'))) {
     const size: DOMRect = control.getBoundingClientRect();
     check(control.textContent!.trim() === '' && Boolean(control.getAttribute('aria-label')) && control.title !== '', `Popup buttons must be icon-only with a name and a tooltip: ${control.outerHTML.slice(0, 80)}`);
     check(size.width >= 24 && size.height >= 24, 'Popup icon buttons must be at least 24 px.');
@@ -368,7 +378,7 @@ export async function verifyPmdUi(): Promise<string> {
   await importFiles(pikachu.files, /^Imported PMD sprite\. Use the pencil to name it\.$/);
   const idPikachu: string = rowId()[0];
   const bulbasaur = await folderFiles(1, ['Walk', 'Idle', 'Sleep']);
-  await importFiles(bulbasaur.files, /^Imported PMD sprite\. Use the pencil to name it\. No Work animations: they need the Shock, Tumble and TumbleBack sheets\.$/);
+  await importFiles(bulbasaur.files, /^Imported PMD sprite\. Use the pencil to name it\. No Work animations: the zip has no sheets besides Walk, Idle and Sleep\.$/);
   const columns: string = 'Frames: ' + (['walk', 'idle', 'sleep'] as const).map((key: string): string => `${key} ${POKEMON.find((pokemon: Pokemon): boolean => pokemon.id === 25)!.animations[key as 'walk'].columns}`).join(' · ');
   check(rows().length === 2 && row(idPikachu).querySelector('.sprite-counts')!.textContent === columns, `Both PMD sprites must be listed with ${columns}, got ${rows().length} rows and ${row(idPikachu)?.querySelector('.sprite-counts')?.textContent}.`);
   editName(idPikachu);
@@ -378,20 +388,21 @@ export async function verifyPmdUi(): Promise<string> {
   await until((): boolean => cardTitle() === 'Change Pokémon: Pika PMD' && spriteImage().includes('blob:'));
   (document.querySelector('.species-picker') as HTMLButtonElement).click();
   check(!button('battle-fight').disabled, 'A PMD sprite with Shock, Tumble and TumbleBack must have the Work menu.');
+  check(workOptions() === 'walk:Walk,shock:Shock,tumbleback:Tumble', `Pikachu's sheets must give Walk, Shock and Tumble, got ${workOptions()}.`);
   button('battle-pokemon').click();
   await pickFromOpenPicker('PMD sprite');
   await until((): boolean => cardTitle() === 'Change Pokémon: PMD sprite');
   (document.querySelector('.species-picker') as HTMLButtonElement).click();
-  check(button('battle-fight').disabled, 'A PMD sprite without work sheets must not offer the Work menu.');
+  check(button('battle-fight').disabled, 'A PMD sprite without extra sheets must not offer the Work menu.');
   await new Promise<void>((resolve: () => void, reject: (reason: Error) => void): void => {
     const request: IDBOpenDBRequest = indexedDB.deleteDatabase('pokemon-agents.sprites');
     request.onsuccess = (): void => resolve();
     request.onerror = (): void => reject(request.error ?? new Error('Could not delete the test database.'));
   });
-  return 'PMD sprites import from the menu and keep the Work menu rule';
+  return 'PMD sprites import from the menu and the Work menu follows their sheets';
 }
 
-// A Shock sheet that is one row tall must not give the sprite a Work menu.
+// A Shock sheet that is one row tall is skipped; the Tumble pair still gives the sprite a Work menu.
 export async function verifyPmdSmallWork(): Promise<string> {
   await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
   const { xml, files } = await folderFiles(25, ['Walk', 'Idle', 'Sleep', 'Shock', 'Tumble', 'TumbleBack']);
@@ -402,14 +413,325 @@ export async function verifyPmdSmallWork(): Promise<string> {
   }
   const small: File[] = [new File([new XMLSerializer().serializeToString(document_)], 'AnimData.xml', { type: 'text/xml' }), ...files.slice(1)];
   await openSprites();
-  await importFiles(small, /^Imported PMD sprite\. Use the pencil to name it\. No Work animations: they need 8 direction rows in Shock and at least 2 frames in Tumble and TumbleBack\.$/);
+  await importFiles(small, /^Imported PMD sprite\. Use the pencil to name it\. 1 extra animation skipped\.$/);
   await closeSprites();
   await pickInPicker('PMD sprite');
   await until((): boolean => cardTitle() === 'Change Pokémon: PMD sprite');
   (document.querySelector('.species-picker') as HTMLButtonElement).click();
-  check(button('battle-fight').disabled, 'A Shock sheet with fewer than 8 rows must not offer the Work menu.');
+  check(!button('battle-fight').disabled && workOptions() === 'walk:Walk,tumbleback:Tumble', `A Shock sheet with fewer than 8 rows must not be offered, got ${workOptions()}.`);
   await deleteDatabase();
-  return 'a too small Shock sheet imports without Work';
+  return 'a too small Shock sheet is skipped and the rest of the sprite imports';
+}
+
+// The Work page's menu as "value:label" pairs; opens the popup on the Work page.
+function workOptions(): string {
+  if (document.getElementById('battle-work')!.hidden) button('battle-fight').click();
+  const picker: HTMLSelectElement = document.querySelector('#battle-work select.work-animation')!;
+  return Array.from(picker.options).map((option: HTMLOptionElement): string => `${option.value}:${option.text}`).join();
+}
+
+function chooseWork(value: string): void {
+  const picker: HTMLSelectElement = document.querySelector('#battle-work select.work-animation')!;
+  picker.value = value;
+  picker.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function addAnim(document_: XMLDocument, name: string, entry?: PmdEntry, copyOf?: string): void {
+  const anim: Element = document_.createElement('Anim');
+  const add = (tag: string, text: string): void => {
+    const node: Element = document_.createElement(tag);
+    node.textContent = text;
+    anim.append(node);
+  };
+  add('Name', name);
+  if (copyOf) add('CopyOf', copyOf);
+  else {
+    add('FrameWidth', String(entry!.width));
+    add('FrameHeight', String(entry!.height));
+    const durations: Element = document_.createElement('Durations');
+    for (const tick of entry!.ticks) {
+      const duration: Element = document_.createElement('Duration');
+      duration.textContent = String(tick);
+      durations.append(duration);
+    }
+    anim.append(durations);
+  }
+  document_.querySelector('AnimData > Anims')!.append(anim);
+}
+
+// Pikachu's real work sheets plus a made-up folder of extras: Hop (Bulbasaur's idle sheet), Strike (an alias of Hop),
+// Huge (over the sheet limit) and Broken (not a PNG). Strike also gets a sheet, so only the CopyOf rule can hide it.
+async function extraFiles(): Promise<File[]> {
+  const { xml, files } = await folderFiles(25, ['Walk', 'Idle', 'Sleep', 'Shock', 'Tumble', 'TumbleBack']);
+  const donor: PmdEntry = resolveAnimation(parseAnimData(await (await fetch('/assets/0001/AnimData.xml')).text()), 'Idle')!;
+  const document_: XMLDocument = new DOMParser().parseFromString(xml, 'application/xml');
+  addAnim(document_, 'Hop', donor);
+  addAnim(document_, 'Strike', undefined, 'Hop');
+  addAnim(document_, 'Huge', donor);
+  addAnim(document_, 'Broken', donor);
+  return [
+    new File([new XMLSerializer().serializeToString(document_)], 'AnimData.xml', { type: 'text/xml' }), ...files.slice(1),
+    new File([await (await fetch('/assets/0001/Idle-Anim.png')).blob()], 'Hop-Anim.png', { type: 'image/png' }),
+    new File([await (await fetch('/assets/0001/Idle-Anim.png')).blob()], 'Strike-Anim.png', { type: 'image/png' }),
+    new File([new Uint8Array(300 * 1024)], 'Huge-Anim.png', { type: 'image/png' }),
+    new File([new Uint8Array(100)], 'Broken-Anim.png', { type: 'image/png' })
+  ];
+}
+
+export async function prepareExtras(): Promise<void> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  await openSprites();
+  await importFiles(await extraFiles(), /^Imported PMD sprite\. Use the pencil to name it\. 2 extra animations skipped\.$/);
+  await closeSprites();
+  await pickInPicker('PMD sprite');
+  await until((): boolean => cardTitle() === 'Change Pokémon: PMD sprite' && spriteImage().includes('blob:'));
+  const sprite: HTMLElement = firstCard().querySelector('.sprite')!;
+  const before: string = spriteImage();
+  (document.querySelector('.species-picker') as HTMLButtonElement).click();
+  check(workOptions() === 'walk:Walk,hop:Hop,shock:Shock,tumbleback:Tumble', `Hop, Shock and Tumble must be listed, with no Strike alias, Huge or Broken, got ${workOptions()}.`);
+  chooseWork('hop');
+  await until((): boolean => !document.getElementById('species-panel')!.matches(':popover-open'));
+  await until((): boolean => spriteImage() !== before);
+  check(spriteImage().includes('blob:') && sprite.dataset.turning === 'false' && sprite.dataset.tumbling === 'false', 'Hop must loop in place, without Shock turning or Tumble travel.');
+  check(fixture.calls.some((call): boolean => call.method === 'storage.set' && call.params!.key.endsWith('.work') && call.params!.value === 'hop'), 'The Hop choice must be saved as "hop".');
+}
+
+export async function verifyExtrasReload(): Promise<string> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  await until((): boolean => cardTitle() === 'Change Pokémon: PMD sprite' && spriteImage().includes('blob:'));
+  const sprite: HTMLElement = firstCard().querySelector('.sprite')!;
+  check(sprite.dataset.turning === 'false' && sprite.dataset.tumbling === 'false', 'The saved Hop choice must survive a reload.');
+  (document.querySelector('.species-picker') as HTMLButtonElement).click();
+  workOptions();
+  check((document.querySelector('#battle-work select.work-animation') as HTMLSelectElement).value === 'hop', 'The Work menu must show the saved Hop choice after a reload.');
+  await deleteDatabase();
+  return 'a PMD zip with extra sheets offers them in the Work menu and keeps the choice';
+}
+
+function doneCard(): HTMLElement { return document.querySelector('.agent-card[data-state="done"]')!; }
+function doneImage(): string { return getComputedStyle(doneCard().querySelector('.sprite')!).backgroundImage; }
+function doneDuration(): number { return Number(doneCard().querySelector('.sprite')!.getAnimations()[0].effect!.getComputedTiming().duration); }
+function field(id: string): HTMLSelectElement { return document.getElementById(id) as HTMLSelectElement; }
+function options(id: string): string { return Array.from(field(id).options).map((option: HTMLOptionElement): string => option.value).join(); }
+function choose(id: string, value: string): void {
+  field(id).value = value;
+  field(id).dispatchEvent(new Event('change', { bubbles: true }));
+}
+function savedSettings(): unknown {
+  const sets = fixture.calls.filter((call): boolean => call.method === 'storage.set' && call.params!.key === 'sprites.settings');
+  return sets[sets.length - 1]?.params!.value;
+}
+
+// The Customize page: Speed, Idle and Done animation are saved per sprite and used by every card that shows the sprite.
+export async function prepareCustomize(): Promise<void> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  await openSprites();
+  await importFiles(await extraFiles(), /^Imported PMD sprite\./);
+  await closeSprites();
+  (doneCard().querySelector('.species-picker') as HTMLButtonElement).click();
+  button('battle-pokemon').click();
+  await pickFromOpenPicker('PMD sprite');
+  await until((): boolean => doneImage().includes('blob:'));
+  const resting: string = doneImage();
+  await openSprites();
+  const id: string = rowId()[0];
+  check(row(id).querySelector('[data-action="customize"]')!.getAttribute('aria-label') === 'Customize PMD sprite', 'Each sprite row must have a named Customize button.');
+  (row(id).querySelector('[data-action="customize"]') as HTMLButtonElement).click();
+  const page: HTMLElement = document.getElementById('sprites-customize')!;
+  check(!page.hidden && document.getElementById('sprites-main')!.hidden && document.getElementById('customize-title')!.textContent === 'Customize PMD sprite', 'The Customize page must replace the sprite list and be named after the sprite.');
+  check(popup().getAttribute('aria-labelledby') === 'customize-title' && document.activeElement === field('customize-speed'), 'The Customize page must name the dialog and focus the first control.');
+  check(options('customize-speed') === '0.5,0.75,1,1.5,2' && options('customize-idle') === 'hop,idle,sleep' && options('customize-done') === 'hop,idle,sleep', 'Speed and the in-place animations must be listed.');
+  check(field('customize-speed').value === '1' && field('customize-idle').value === 'idle' && field('customize-done').value === 'sleep', 'The defaults must be Speed 1×, Idle and Sleep.');
+  const panelBox: DOMRect = popup().getBoundingClientRect();
+  check(Array.from(document.querySelectorAll<HTMLElement>('#sprites-customize select, #sprites-customize button')).every((control: HTMLElement): boolean => control.getBoundingClientRect().right <= panelBox.right && control.getBoundingClientRect().left >= panelBox.left), 'The Customize controls must fit inside the popup.');
+  choose('customize-done', 'hop');
+  await until((): boolean => doneImage() !== resting && !(document.getElementById('customize-fields') as HTMLFieldSetElement).disabled);
+  check(JSON.stringify(savedSettings()) === JSON.stringify({ [id]: { done: 'hop' } }), `Only the changed setting must be saved, got ${JSON.stringify(savedSettings())}.`);
+  check(document.activeElement === field('customize-done') && field('customize-done').value === 'hop', 'The changed control must keep focus and show the saved value.');
+  const normal: number = doneDuration();
+  choose('customize-speed', '2');
+  await until((): boolean => Math.abs(doneDuration() - normal / 2) < 0.001 && !(document.getElementById('customize-fields') as HTMLFieldSetElement).disabled);
+  check(JSON.stringify(savedSettings()) === JSON.stringify({ [id]: { speed: 2, done: 'hop' } }), `Speed must be saved with the animation, got ${JSON.stringify(savedSettings())}.`);
+  sessionStorage.setItem('customize-duration', String(doneDuration()));
+  button('customize-back').click();
+  check(document.getElementById('sprites-customize')!.hidden && !document.getElementById('sprites-main')!.hidden && popup().getAttribute('aria-labelledby') === 'sprites-title', 'Back must show the sprite list again.');
+  check(document.activeElement === row(id).querySelector('[data-action="customize"]'), 'Back must return focus to the Customize button.');
+}
+
+export async function verifyCustomizeReload(): Promise<string> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  await until((): boolean => doneImage().includes('blob:'));
+  check(Math.abs(doneDuration() - Number(sessionStorage.getItem('customize-duration'))) < 0.001, 'The saved speed and done animation must survive a reload.');
+  const hop: string = doneImage();
+  await openSprites();
+  const id: string = rowId()[0];
+  (row(id).querySelector('[data-action="customize"]') as HTMLButtonElement).click();
+  check(field('customize-speed').value === '2' && field('customize-done').value === 'hop' && field('customize-idle').value === 'idle', 'The Customize page must show the saved settings after a reload.');
+  button('customize-reset').click();
+  await until((): boolean => doneImage() !== hop && !(document.getElementById('customize-fields') as HTMLFieldSetElement).disabled);
+  check(JSON.stringify(savedSettings()) === '{}' && field('customize-speed').value === '1' && field('customize-done').value === 'sleep', 'Reset must clear the saved settings and show the defaults.');
+  await closeSprites();
+  await openSprites();
+  check(!document.getElementById('sprites-main')!.hidden, 'Reopening the menu must start on the sprite list.');
+  await deleteDatabase();
+  return 'speed, idle and done animation are saved per sprite, used by the cards and survive a reload';
+}
+
+async function sendFiles(files: File[]): Promise<void> {
+  const transfer: DataTransfer = new DataTransfer();
+  transfer.items.add(await asZip(files));
+  const input: HTMLInputElement = document.getElementById('sprites-import-input') as HTMLInputElement;
+  input.files = transfer.files;
+  input.dispatchEvent(new Event('change'));
+}
+
+function pageShown(id: string): boolean { return !document.getElementById(id)!.hidden; }
+function chooseRows(): HTMLLIElement[] { return Array.from(document.querySelectorAll<HTMLLIElement>('#choose-list li')); }
+function chooseBox(label: string): HTMLInputElement { return chooseRows().find((item: HTMLLIElement): boolean => item.dataset.label === label)!.querySelector('input')!; }
+function chooseText(id: string): string { return document.getElementById(id)!.textContent!; }
+function visibleLabels(): string { return chooseRows().filter((item: HTMLLIElement): boolean => !item.hidden).map((item: HTMLLIElement): string => item.dataset.label!).join(); }
+
+// Choosing which animations to keep: the prompt, the choose page, Select all, the filter, and only the chosen sheets are kept.
+export async function verifyChoose(): Promise<string> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  await openSprites();
+  await sendFiles(await extraFiles());
+  await until((): boolean => pageShown('sprites-prompt'));
+  check(chooseText('prompt-title') === 'Import PMD sprite' && popup().getAttribute('aria-labelledby') === 'prompt-title' && document.activeElement === button('import-everything'), 'The prompt must be named after the sprite and focus Import everything.');
+  check(chooseText('prompt-count') === '5 extra animations found besides Walk, Idle and Sleep, 2 that cannot be used.', `The prompt must count the extras, got "${chooseText('prompt-count')}".`);
+  check(rowId().length === 0, 'Nothing may be stored before a choice is made.');
+  button('import-choose').click();
+  check(pageShown('sprites-choose') && popup().getAttribute('aria-labelledby') === 'choose-title' && document.activeElement === button('choose-all'), 'The choose page must open and focus Select all.');
+  check(visibleLabels() === 'walk,idle,sleep,broken,hop,huge,shock,tumble', `Required rows come first, then the extras by name, got ${visibleLabels()}.`);
+  check(['walk', 'idle', 'sleep'].every((label: string): boolean => chooseBox(label).checked && chooseBox(label).disabled), 'Walk, Idle and Sleep must be ticked and locked.');
+  check(chooseBox('broken').disabled && chooseBox('huge').disabled && !chooseBox('hop').disabled && !chooseBox('hop').checked, 'Unusable animations must be locked and usable ones start unticked.');
+  const detail = (label: string): string => chooseRows().find((item: HTMLLIElement): boolean => item.dataset.label === label)!.querySelector('.detail')!.textContent!;
+  check(detail('huge').includes('300 KB') && detail('broken').length > 0 && detail('hop').includes('frames'), 'Each row must say why it cannot be used, or its frame count.');
+  check(chooseRows().filter((item: HTMLLIElement): boolean => item.querySelector('.sprite-thumb') !== null).length === 6, 'Every usable row must have a thumbnail.');
+  const idleEntry = resolveAnimation(parseAnimData(await (await fetch('/assets/0025/AnimData.xml')).text()), 'Idle')!;
+  const idleImage = await decodeSheet(await (await fetch('/assets/0025/Idle-Anim.png')).blob());
+  const idleBounds = opaqueBounds(idleImage.data, idleImage.width, { width: idleEntry.width, height: idleEntry.height, row: 0 }, 'Idle');
+  const fit: number = Math.min(32 / (idleBounds.right - idleBounds.left), 32 / (idleBounds.bottom - idleBounds.top));
+  const zoom: number = fit >= 1 ? Math.floor(fit) : fit;
+  const idleThumb: HTMLElement = chooseRows().find((item: HTMLLIElement): boolean => item.dataset.label === 'idle')!.querySelector('.sprite-thumb')!;
+  check(idleThumb.style.width === `${(idleBounds.right - idleBounds.left) * zoom}px` && idleThumb.style.height === `${(idleBounds.bottom - idleBounds.top) * zoom}px`, 'A thumbnail must show only the opaque part of the sprite, so it sits in the middle of its box.');
+  check(chooseText('choose-total').startsWith('3 selected · ') && chooseText('choose-import') === 'Import 3' && chooseText('choose-all') === 'Select all', 'Only the three required animations start selected.');
+  button('choose-all').click();
+  check(chooseBox('hop').checked && chooseBox('shock').checked && chooseBox('tumble').checked && chooseText('choose-import') === 'Import 6' && chooseText('choose-all') === 'Clear', 'Select all must tick every usable animation.');
+  button('choose-all').click();
+  check(!chooseBox('hop').checked && chooseText('choose-import') === 'Import 3' && chooseText('choose-all') === 'Select all', 'Clear must untick them again.');
+  const filter: HTMLInputElement = document.getElementById('choose-filter') as HTMLInputElement;
+  filter.value = 'hop';
+  filter.dispatchEvent(new Event('input', { bubbles: true }));
+  check(visibleLabels() === 'hop' && document.getElementById('choose-empty')!.hidden, `The filter must hide other rows, got ${visibleLabels()}.`);
+  filter.value = 'zzz';
+  filter.dispatchEvent(new Event('input', { bubbles: true }));
+  check(visibleLabels() === '' && !document.getElementById('choose-empty')!.hidden, 'The filter must say when nothing matches.');
+  filter.value = '';
+  filter.dispatchEvent(new Event('input', { bubbles: true }));
+  chooseBox('hop').click();
+  check(chooseText('choose-import') === 'Import 4', 'Ticking Hop must raise the count.');
+  button('choose-import').click();
+  await until((): boolean => status() === 'Imported PMD sprite. Use the pencil to name it.');
+  check(pageShown('sprites-main') && rowId().length === 1 && document.activeElement === button('sprites-import'), 'After importing, the sprite list must show again with focus on Import.');
+  await closeSprites();
+  await pickInPicker('PMD sprite');
+  await until((): boolean => cardTitle() === 'Change Pokémon: PMD sprite');
+  (document.querySelector('.species-picker') as HTMLButtonElement).click();
+  check(workOptions() === 'walk:Walk,hop:Hop', `Only the chosen animation must be kept, got ${workOptions()}.`);
+  (document.getElementById('species-panel') as HTMLElement).hidePopover();
+  await openSprites();
+  await sendFiles(await extraFiles());
+  await until((): boolean => pageShown('sprites-prompt'));
+  button('import-everything').click();
+  await until((): boolean => status() === 'Imported PMD sprite. Use the pencil to name it. 2 extra animations skipped.');
+  check(rowId().length === 2, 'The same zip with another selection must be a separate sprite.');
+  await sendFiles(await extraFiles());
+  await until((): boolean => pageShown('sprites-prompt'));
+  button('import-choose').click();
+  chooseBox('hop').click();
+  check(chooseText('choose-import') === 'Import 4', 'The prompt must start clean again.');
+  button('choose-import').click();
+  await until((): boolean => status() === 'PMD sprite is already imported.');
+  await sendFiles(await extraFiles());
+  await until((): boolean => pageShown('sprites-prompt'));
+  button('import-cancel').click();
+  check(pageShown('sprites-main') && rowId().length === 2 && document.activeElement === button('sprites-import'), 'Cancel must store nothing and return to the list.');
+  await sendFiles(await extraFiles());
+  await until((): boolean => pageShown('sprites-prompt'));
+  await closeSprites();
+  await openSprites();
+  check(pageShown('sprites-main') && rowId().length === 2, 'Closing the menu must drop the pending import.');
+  await deleteDatabase();
+  return 'animations can be chosen on import and only the chosen ones are kept';
+}
+
+// A noise PNG is incompressible, so a few of them pass the 1 MB pack limit.
+async function noiseSheet(name: string, side: number): Promise<File> {
+  const canvas: HTMLCanvasElement = document.createElement('canvas');
+  canvas.width = side;
+  canvas.height = side;
+  const context: CanvasRenderingContext2D = canvas.getContext('2d')!;
+  const image: ImageData = context.createImageData(side, side);
+  for (let offset: number = 0; offset < image.data.length; offset += 65536) crypto.getRandomValues(image.data.subarray(offset, offset + 65536));
+  for (let alpha: number = 3; alpha < image.data.length; alpha += 4) image.data[alpha] = 255;
+  context.putImageData(image, 0, 0);
+  return new File([await new Promise<Blob>((resolve: (blob: Blob) => void): void => canvas.toBlob((blob: Blob | null): void => resolve(blob!), 'image/png'))], name, { type: 'image/png' });
+}
+
+export async function verifyChooseLimit(): Promise<string> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  const frame = (file: string, row: number): Record<string, unknown> => ({ file, width: 16, height: 16, columns: 4, row, durations: [100, 100, 100, 100] });
+  const side: number = 256;
+  const big = (file: string): Record<string, unknown> => ({ file, width: side, height: side, columns: 1, row: 0, durations: [100] });
+  const names: string[] = ['n0', 'n1', 'n2', 'n3', 'n4'];
+  const sheets: File[] = await Promise.all(names.map((name: string): Promise<File> => noiseSheet(`${name}.png`, side)));
+  check(sheets.every((sheet: File): boolean => sheet.size < 256 * 1024 && sheet.size * 5 > 1024 * 1024), `The noise sheets must be under 256 KB each and over 1 MB together, got ${sheets.map((sheet: File): number => sheet.size).join()}.`);
+  const [, walk, idle]: File[] = await fixtureFiles();
+  const pack: File = manifest({ animations: { walk: frame('walk.png', 1), idle: frame('idle.png', 0), sleep: frame('idle.png', 0), ...Object.fromEntries(names.map((name: string): [string, unknown] => [name, big(`${name}.png`)])) } });
+  const files: File[] = [pack, walk, idle, ...sheets];
+  await openSprites();
+  await sendFiles(files);
+  await until((): boolean => pageShown('sprites-prompt') || status() !== '');
+  check(pageShown('sprites-prompt'), `The zip must reach the prompt, but the menu said "${status()}".`);
+  check(chooseText('prompt-count') === '5 extra animations found besides Walk, Idle and Sleep.', `Five usable extras must be counted, got "${chooseText('prompt-count')}".`);
+  button('import-choose').click();
+  button('choose-all').click();
+  const ticked: string[] = names.filter((name: string): boolean => chooseBox(name).checked);
+  check(ticked.length === 4 && chooseText('choose-import') === 'Import 7', `Select all must stop when the limit is reached, got ${ticked.join()}.`);
+  const left: string = names.find((name: string): boolean => !chooseBox(name).checked)!;
+  check(chooseBox(left).disabled && chooseBox(left).title === 'Over the 1 MB limit' && Number(/· (\d+) KB of 1024 KB/.exec(chooseText('choose-total'))![1]) <= 1024, 'The animation that does not fit must be locked and say why.');
+  chooseBox(ticked[0]).click();
+  check(!chooseBox(left).disabled, 'Unticking one animation must make room again.');
+  button('choose-back').click();
+  check(pageShown('sprites-prompt') && document.activeElement === button('import-choose'), 'Back must return to the prompt.');
+  button('import-everything').click();
+  await until((): boolean => status() === 'Imported Test Mon. 1 extra animation skipped.');
+  await deleteDatabase();
+  return 'the chosen animations stay inside the 1 MB limit';
+}
+
+// pack.json extras are plain loops; one of them shares walk.png, one names a PNG the zip does not have.
+export async function verifyPackExtras(): Promise<string> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  const frame = (file: string, row: number): Record<string, unknown> => ({ file, width: 16, height: 16, columns: 4, row, durations: [100, 100, 100, 100] });
+  const [, walk, idle]: File[] = await fixtureFiles();
+  const pack: File = manifest({ animations: {
+    walk: frame('walk.png', 1), idle: frame('idle.png', 0), sleep: frame('idle.png', 0),
+    Hop: frame('idle.png', 0), 'Big jump': frame('walk.png', 1), Ghost: frame('ghost.png', 0)
+  } });
+  await openSprites();
+  await importFiles([pack, walk, idle], /^Imported Test Mon\. 1 extra animation skipped\.$/);
+  await closeSprites();
+  await pickInPicker('Test Mon');
+  await until((): boolean => cardTitle() === 'Change Pokémon: Test Mon');
+  (document.querySelector('.species-picker') as HTMLButtonElement).click();
+  check(workOptions() === 'walk:Walk,big jump:Big jump,hop:Hop', `pack.json extras must be listed by name, got ${workOptions()}.`);
+  chooseWork('big jump');
+  await until((): boolean => !document.getElementById('species-panel')!.matches(':popover-open'));
+  check(firstCard().querySelector<HTMLElement>('.sprite')!.dataset.turning === 'false', 'A pack.json extra must be a plain loop.');
+  await deleteDatabase();
+  return 'pack.json extra animations import as plain Work choices';
 }
 
 // The first roster refresh runs before the slow sprite load ends; the saved choice must still show the imported sprite.

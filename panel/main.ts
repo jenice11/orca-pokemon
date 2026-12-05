@@ -1,8 +1,9 @@
 import { agentState, choiceKey, defaultPokemon, type AgentRow, type Roster } from '../model.ts';
-import { allCharacters, findCharacter, hasWorkChoices, type Character } from './characters.ts';
+import { allCharacters, findCharacter, hasWorkChoices, resolveWork, workChoices, type Character, type WorkChoice } from './characters.ts';
 import { element } from './dom.ts';
 import { POKEMON, type SpriteAnimation } from './sprites.ts';
 import { notifySprites, setupSpritesMenu } from './sprites-menu.ts';
+import { SETTINGS_KEY, compactSettings, parseSettings, replaceSettings, resolveSettings, type ResolvedSettings, type SpriteSettings } from './sprite-settings.ts';
 import { loadUserCharacters } from './user-sprites.ts';
 import { setupAudioVisualizer, type AudioBridge, type AudioVisualizer } from './audio.ts';
 import { updateAudioTheme } from './audio-theme.ts';
@@ -28,8 +29,8 @@ interface Companion {
   grip: HTMLButtonElement;
   sprite: HTMLElement;
   species: Character;
-  workAnimation: 'walk' | 'shock' | 'tumbleback';
-  workSelect: HTMLFieldSetElement;
+  workAnimation: string;
+  workSelect: HTMLSelectElement;
   animation: Animation | null;
   inView: boolean;
   saving: boolean;
@@ -230,9 +231,8 @@ function showBattlePage(page: 'menu' | 'species' | 'work'): void {
   battleFight.disabled = !hasWorkChoices(owner.species);
   battleFight.title = hasWorkChoices(owner.species) ? 'Change work animation' : `No work animation choices for ${owner.species.name}`;
   if (page === 'work') {
-    owner.workSelect.setAttribute('aria-labelledby', 'battle-work-label');
     element('battle-work-control').replaceChildren(owner.workSelect);
-    owner.workSelect.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+    owner.workSelect.focus({ preventScroll: true });
   } else if (page === 'species') {
     renderSpecies();
     speciesSearch.focus({ preventScroll: true });
@@ -293,7 +293,25 @@ function refreshPicker(): void {
   if (speciesOwner) renderSpecies();
 }
 
-setupSpritesMenu({ reloadChoices, refreshCompanions, refreshPicker });
+// Settings belong to the sprite, so one saved change redraws every companion that uses it.
+async function loadSettings(): Promise<void> {
+  const stored: { value: unknown } = await orca.host.call('storage.get', { key: SETTINGS_KEY }) as { value: unknown };
+  replaceSettings(parseSettings(stored.value));
+  for (const companion of companions.values()) animateSprite(companion);
+}
+
+async function saveSettings(character: Character, settings: SpriteSettings): Promise<void> {
+  const stored: { value: unknown } = await orca.host.call('storage.get', { key: SETTINGS_KEY }) as { value: unknown };
+  const latest: Map<string, SpriteSettings> = parseSettings(stored.value);
+  const compact: SpriteSettings = compactSettings(settings);
+  if (Object.keys(compact).length === 0) latest.delete(String(character.id));
+  else latest.set(String(character.id), compact);
+  await orca.host.call('storage.set', { key: SETTINGS_KEY, value: Object.fromEntries(latest) });
+  replaceSettings(latest);
+  refreshCompanions(character);
+}
+
+setupSpritesMenu({ reloadChoices, refreshCompanions, refreshPicker, saveSettings });
 
 speciesPanel.addEventListener('keydown', (event: KeyboardEvent): void => {
   if (event.isComposing) return;
@@ -302,18 +320,11 @@ speciesPanel.addEventListener('keydown', (event: KeyboardEvent): void => {
     speciesIndex = (speciesIndex + (event.key === 'ArrowDown' ? 1 : -1) + speciesMatches.length) % (speciesMatches.length || 1);
     renderSpecies();
     speciesSearch.focus({ preventScroll: true });
-  } else if (event.target instanceof HTMLButtonElement &&
-      (battleMenu.contains(event.target) || battleWork.contains(event.target)) &&
+  } else if (event.target instanceof HTMLButtonElement && battleMenu.contains(event.target) &&
       ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
     event.preventDefault();
-    const group: HTMLElement = battleMenu.hidden ? battleWork : battleMenu;
-    const buttons: HTMLButtonElement[] = Array.from(group.querySelectorAll<HTMLButtonElement>('button')).filter((button: HTMLButtonElement): boolean => !button.disabled);
+    const buttons: HTMLButtonElement[] = Array.from(battleMenu.querySelectorAll<HTMLButtonElement>('button')).filter((button: HTMLButtonElement): boolean => !button.disabled);
     const index: number = buttons.indexOf(event.target);
-    if (group === battleWork && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-      const target: number = index < 2 ? index + 2 : index - 2;
-      buttons[target]?.focus({ preventScroll: true });
-      return;
-    }
     const direction: number = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1;
     buttons[(index + direction + buttons.length) % buttons.length]?.focus({ preventScroll: true });
   } else if (event.key === 'Enter' && event.target === speciesSearch) {
@@ -323,7 +334,7 @@ speciesPanel.addEventListener('keydown', (event: KeyboardEvent): void => {
 });
 speciesPanel.addEventListener('pointerover', (event: PointerEvent): void => {
   const button: HTMLButtonElement | null = event.target instanceof Element ? event.target.closest('button') : null;
-  if (button && !button.disabled && (battleMenu.contains(button) || battleWork.contains(button))) {
+  if (button && !button.disabled && battleMenu.contains(button)) {
     button.focus({ preventScroll: true });
   }
 });
@@ -579,22 +590,23 @@ function animateSprite(companion: Companion): void {
   companion.animation = null;
   if (companion.disposed) return;
   const state: AgentRow['state'] = companion.row.state;
+  const choices: WorkChoice[] = workChoices(companion.species);
+  const work: string = resolveWork(choices, companion.workAnimation);
+  const settings: ResolvedSettings = resolveSettings(companion.species);
   const sheet: SpriteAnimation = state === 'working'
-    ? (companion.workAnimation === 'tumbleback' ? companion.species.animations.tumble : undefined) ??
-      companion.species.animations[companion.workAnimation ?? 'shock'] ?? companion.species.animations.walk
-    : companion.species.animations[state === 'done' ? 'sleep' : 'idle'];
+    ? (work === 'tumbleback' ? companion.species.animations.tumble : companion.species.animations[work])!
+    : companion.species.animations[state === 'done' ? settings.done : settings.idle]!;
   const scale: number = sheet.scale ?? companion.species.scale;
   const width: number = sheet.width * scale;
   const height: number = sheet.height * scale;
   const sprite: HTMLElement = companion.sprite;
-  if (companion.workSelect) {
-    companion.workSelect.hidden = !hasWorkChoices(companion.species);
-    companion.workSelect.setAttribute('aria-label', `${companion.species.name} work animation`);
-    for (const button of Array.from(companion.workSelect.querySelectorAll('button'))) {
-      button.setAttribute('aria-pressed', String(button.value === companion.workAnimation));
-    }
-    companion.workSelect.disabled = companion.saving || companion.select.disabled;
+  const picker: HTMLSelectElement = companion.workSelect;
+  picker.hidden = choices.length < 2;
+  if (picker.options.length !== choices.length || choices.some((choice: WorkChoice, index: number): boolean => picker.options[index].value !== choice.value || picker.options[index].text !== choice.label)) {
+    picker.replaceChildren(...choices.map((choice: WorkChoice): HTMLOptionElement => new Option(choice.label, choice.value)));
   }
+  picker.value = work;
+  picker.disabled = companion.saving || companion.select.disabled;
   const turning: boolean = state === 'working' && sheet === companion.species.animations.shock;
   const tumbling: boolean = state === 'working' &&
     (sheet === companion.species.animations.tumble || sheet === companion.species.animations.tumbleback);
@@ -640,7 +652,7 @@ function animateSprite(companion: Companion): void {
   }
   if (frames.length > 1) {
     frames.push({ ...frames[frames.length - 1], offset: 1 });
-    companion.animation = sprite.animate(frames, { duration: total * (turning || tumbling ? 4 : 1), iterations: Infinity });
+    companion.animation = sprite.animate(frames, { duration: total * (turning || tumbling ? 4 : 1) / (tumbling ? 1 : settings.speed), iterations: Infinity });
     syncSpriteMotion(companion);
   }
 }
@@ -683,7 +695,7 @@ async function loadChoice(companion: Companion): Promise<void> {
     if (companion.disposed || revision !== companion.choiceRevision || companion.saving) return;
     const species: Character | undefined = findCharacter(result.value);
     companion.species = species ?? POKEMON[defaultPokemon(companion.row.id, POKEMON.length)];
-    companion.workAnimation = work.value === 'walk' || work.value === 'tumbleback' ? work.value : 'shock';
+    companion.workAnimation = typeof work.value === 'string' ? work.value : 'shock';
     companion.select.title = `Change Pokémon: ${companion.species.name}`;
     if (speciesOwner === companion) renderSpecies();
     animateSprite(companion);
@@ -704,7 +716,7 @@ function createCompanion(row: AgentRow, storageKey: string): Companion {
   card.innerHTML = '<div class="card-top"><button class="drag-grip" type="button" disabled title="Drag to rearrange, or use Arrow Up and Arrow Down">⠿</button><div class="identity"><h2></h2></div><span class="state"><span class="state-label"></span></span></div><div class="sprite-area"><button type="button" class="habitat"><span class="ground" aria-hidden="true"></span><span class="actor" aria-hidden="true"><span class="sprite"></span></span><span class="signal" aria-hidden="true"></span></button><button type="button" class="agent-icon" data-agent="unknown"></button><button type="button" class="species-control species-picker" aria-haspopup="dialog" aria-expanded="false" aria-controls="species-panel" title="Change Pokémon"><span class="pokeball" aria-hidden="true"></span></button></div>';
   const select: HTMLButtonElement = card.querySelector('.species-picker')!;
   const species: Character = POKEMON[defaultPokemon(row.id, POKEMON.length)];
-  const workSelect: HTMLFieldSetElement = document.createElement('fieldset');
+  const workSelect: HTMLSelectElement = document.createElement('select');
   const dialogue: HTMLParagraphElement = document.createElement('p');
   dialogue.className = 'companion-dialogue';
   dialogue.setAttribute('role', 'status');
@@ -712,8 +724,7 @@ function createCompanion(row: AgentRow, storageKey: string): Companion {
   dialogue.setAttribute('aria-atomic', 'true');
   card.append(dialogue);
   workSelect.className = 'work-animation';
-  workSelect.setAttribute('aria-label', `${species.name} work animation`);
-  workSelect.innerHTML = '<button type="button" value="walk">Walk</button><button type="button" value="shock">Shock</button><button type="button" value="tumbleback">Tumble</button>';
+  workSelect.setAttribute('aria-labelledby', 'battle-work-label');
   workSelect.hidden = !hasWorkChoices(species);
   workSelect.disabled = true;
   select.disabled = true;
@@ -729,12 +740,10 @@ function createCompanion(row: AgentRow, storageKey: string): Companion {
     sprite: card.querySelector('.sprite')!,
     animation: null, saving: false, choiceRevision: 0, storageKey, disposed: false
   };
-  workSelect.addEventListener('click', async (event: MouseEvent): Promise<void> => {
-    const button: HTMLButtonElement | null = event.target instanceof Element ? event.target.closest('button') : null;
-    if (!button || !workSelect.contains(button)) return;
-    if (companion.disposed || companion.saving || !hasWorkChoices(companion.species)) return;
-    if (workSelect.contains(document.activeElement)) speciesPanel.focus({ preventScroll: true });
-    const next: Companion['workAnimation'] = button.value === 'walk' || button.value === 'tumbleback' ? button.value : 'shock';
+  workSelect.addEventListener('change', async (): Promise<void> => {
+    const next: string = workSelect.value;
+    if (companion.disposed || companion.saving || !workChoices(companion.species).some((choice: WorkChoice): boolean => choice.value === next)) return;
+    if (document.activeElement === workSelect) speciesPanel.focus({ preventScroll: true });
     companion.saving = true;
     paintSaveStatus(companion, 'Saving…', true);
     companion.choiceRevision++;
@@ -766,7 +775,7 @@ function createCompanion(row: AgentRow, storageKey: string): Companion {
         companion.select.disabled = false;
         animateSprite(companion);
         if (speciesOwner === companion && !battleWork.hidden && speciesPanel.contains(document.activeElement)) {
-          button.focus({ preventScroll: true });
+          workSelect.focus({ preventScroll: true });
         }
         void loadChoice(companion);
       }
@@ -1150,6 +1159,7 @@ async function start(): Promise<void> {
       else void loadManualOrder();
     }
     audioVisualizer?.preferenceChanged(event.key);
+    if (event.key === SETTINGS_KEY) void loadSettings().catch(showError);
     for (const companion of companions.values()) {
       if ((companion.storageKey === event.key || `${companion.storageKey}.work` === event.key) && !companion.saving) void loadChoice(companion);
     }
@@ -1164,6 +1174,7 @@ async function start(): Promise<void> {
   await loadUserCharacters().catch((error: unknown): void => {
     notifySprites(`Imported sprites could not be loaded: ${error instanceof Error ? error.message : String(error)}`, true);
   });
+  await loadSettings().catch(showError);
   // A refresh from pageshow or focus may have made cards before the imported sprites were loaded.
   reloadChoices();
   await loadManualOrder();

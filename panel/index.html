@@ -74,6 +74,7 @@
         <div class="audio-controls"><button id="audio-allow" type="button">Allow</button><button id="audio-cancel" type="button">No</button></div>
       </dialog>
       <div id="sprites-popup" popover="auto" role="dialog" aria-labelledby="sprites-title">
+        <div id="sprites-main">
         <div class="popup-head">
           <div class="popup-title">
             <h2 id="sprites-title">My sprites</h2>
@@ -85,8 +86,10 @@
           <p><strong>What you can import</strong></p>
           <ul>
             <li>One <strong>.zip</strong> of one sprite folder. Loose files are not accepted.</li>
-            <li>With <strong>pack.json</strong> and PNG sheets: your own art with walk, idle and sleep.</li>
+            <li>With <strong>pack.json</strong> and PNG sheets: your own art with walk, idle and sleep, and any extra animations.</li>
             <li>Or <strong>AnimData.xml</strong> and <code>*-Anim.png</code>: a PMD SpriteCollab folder.</li>
+            <li>Extra animations in the zip can be imported all at once or chosen one by one. Chosen ones appear in the Poké Ball's Work menu.</li>
+            <li>The sliders icon sets the speed and the idle and done animations of that sprite.</li>
             <li>PNG only: up to 256 KB per sheet and 1 MB per sprite.</li>
             <li><strong>Frames</strong> are the pictures in one animation: "walk 4" is a 4-picture walk cycle.</li>
             <li>Saved on this computer only. Full guide: docs/SPRITES.md in the plugin repository.</li>
@@ -95,6 +98,54 @@
         <input id="sprites-import-input" type="file" accept=".zip,application/zip,application/x-zip-compressed" multiple hidden />
         <p id="sprites-empty">No imported sprites yet. Use the upload button, then select a .zip of one sprite folder.</p>
         <ul id="sprites-list"></ul>
+        </div>
+        <section id="sprites-prompt" hidden>
+          <div class="popup-head">
+            <div class="popup-title">
+              <button id="prompt-back" class="icon-button" type="button" aria-label="Cancel import" title="Cancel import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></button>
+              <h2 id="prompt-title"></h2>
+            </div>
+          </div>
+          <p id="prompt-count" class="sprites-note"></p>
+          <div class="prompt-actions">
+            <button id="import-everything" type="button" class="primary">Import everything<small>Keeps every usable animation.</small></button>
+            <button id="import-choose" type="button">Choose animations…<small>Pick which ones to keep.</small></button>
+            <button id="import-cancel" type="button">Cancel</button>
+          </div>
+        </section>
+        <section id="sprites-choose" hidden>
+          <div class="popup-head">
+            <div class="popup-title">
+              <button id="choose-back" class="icon-button" type="button" aria-label="Back to the import choice" title="Back to the import choice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></button>
+              <h2 id="choose-title">Choose animations</h2>
+            </div>
+          </div>
+          <p id="choose-sub" class="sprites-note"></p>
+          <div class="choose-tools">
+            <button id="choose-all" type="button">Select all</button>
+            <input id="choose-filter" type="text" placeholder="Filter animations" aria-label="Filter animations" autocomplete="off" />
+          </div>
+          <ul id="choose-list"></ul>
+          <p id="choose-empty" class="sprites-note" hidden>No animation matches the filter.</p>
+          <div class="choose-foot">
+            <span id="choose-total" aria-live="polite"></span>
+            <span class="choose-buttons"><button id="choose-cancel" type="button">Cancel</button><button id="choose-import" type="button" class="primary"></button></span>
+          </div>
+        </section>
+        <section id="sprites-customize" hidden>
+          <div class="popup-head">
+            <div class="popup-title">
+              <button id="customize-back" class="icon-button" type="button" aria-label="Back to my sprites" title="Back to my sprites"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></button>
+              <h2 id="customize-title"></h2>
+            </div>
+            <button id="customize-reset" class="icon-button" type="button" aria-label="Reset to defaults" title="Reset to defaults"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" /></svg></button>
+          </div>
+          <fieldset id="customize-fields">
+            <label>Speed <select id="customize-speed"></select></label>
+            <label>Idle animation <select id="customize-idle"></select></label>
+            <label>Done animation <select id="customize-done"></select></label>
+          </fieldset>
+        </section>
       </div>
       <div id="sprites-toast" popover="manual" role="status" data-error="false">
         <p id="sprites-toast-text"></p>

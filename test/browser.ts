@@ -334,29 +334,28 @@ export async function run(): Promise<string[]> {
   button('battle-pokemon').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
   check(document.activeElement === button('battle-fight'), 'Arrow keys must move focus between battle commands.');
   button('battle-fight').click();
-  const workAnimation: HTMLFieldSetElement = document.querySelector('#battle-work .work-animation')!;
-  check(!workAnimation.hidden && workAnimation.querySelector('button[aria-pressed="true"]')?.getAttribute('value') === 'shock', 'Pikachu must expose work animation buttons, defaulting to Shock.');
-  check(workAnimation.querySelectorAll('button').length === 3, 'Work animation must offer three buttons.');
-  const workButtons: HTMLButtonElement[] = Array.from(workAnimation.querySelectorAll('button'));
-  check(workButtons[0].offsetTop === workButtons[1].offsetTop && workButtons[2].offsetTop > workButtons[0].offsetTop &&
-    workButtons[2].offsetLeft === workButtons[0].offsetLeft &&
-    workButtons[1].getBoundingClientRect().left >= workButtons[0].getBoundingClientRect().right, 'Work choices must use a two-column layout without overlap.');
-  for (const choice of Array.from(workAnimation.querySelectorAll('button'))) {
-    check(choice.scrollWidth <= choice.clientWidth, 'Work button labels must fit without clipping.');
-  }
-  workAnimation.querySelector<HTMLButtonElement>('button[value="shock"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-  check(document.activeElement === workAnimation.querySelector('button[value="tumbleback"]'), 'Arrow keys must move focus between animation buttons.');
-  check(workAnimation.querySelector('button[aria-pressed="true"]')?.getAttribute('value') === 'shock', 'Moving the cursor must not change the saved animation.');
-  const walkButton: HTMLButtonElement = workAnimation.querySelector('button[value="walk"]')!;
+  const workAnimation: HTMLSelectElement = document.querySelector('#battle-work select.work-animation')!;
+  const choose = (value: string): void => {
+    workAnimation.focus();
+    workAnimation.value = value;
+    workAnimation.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  check(!workAnimation.hidden && workAnimation.value === 'shock', 'Pikachu must expose the work animation menu, defaulting to Shock.');
+  check(Array.from(workAnimation.options).map((option: HTMLOptionElement): string => `${option.value}:${option.text}`).join() === 'walk:Walk,shock:Shock,tumbleback:Tumble', 'Work animation must list Walk, Shock and Tumble.');
+  check(document.activeElement === workAnimation, 'Opening the Work page must focus the animation menu.');
+  check(workAnimation.getAttribute('aria-labelledby') === 'battle-work-label' && document.getElementById('battle-work-label')!.textContent === 'Work animation', 'The animation menu must be named Work animation.');
+  const panelBox: DOMRect = document.getElementById('species-panel')!.getBoundingClientRect();
+  const menuBox: DOMRect = workAnimation.getBoundingClientRect();
+  check(workAnimation.scrollWidth <= workAnimation.clientWidth && menuBox.left >= panelBox.left && menuBox.right <= panelBox.right, 'The animation menu must fit inside the popup without clipping.');
   fixture.failStorage = true;
-  walkButton.focus();
-  walkButton.click();
+  choose('walk');
   await until((): boolean => !workAnimation.disabled);
-  check(document.getElementById('species-panel')!.matches(':popover-open') && document.activeElement === walkButton, 'Failed work saves must keep the menu open and restore the chosen button focus.');
+  check(document.getElementById('species-panel')!.matches(':popover-open') && document.activeElement === workAnimation, 'Failed work saves must keep the menu open and restore the menu focus.');
+  check(workAnimation.value === 'shock', 'A failed work save must show the animation that is still saved.');
   const saveStatus: HTMLElement = document.getElementById('battle-save-status')!;
   check(saveStatus.getAttribute('role') === 'status' && saveStatus.getAttribute('aria-live') === 'polite' &&
     !saveStatus.hidden && saveStatus.textContent === 'Save failed. Try again.', 'Save failures must expose a visible polite announcement.');
-  check(getComputedStyle(walkButton).outlineStyle !== 'none', 'Failed work saves must retain a visible focus outline.');
+  check(getComputedStyle(workAnimation).outlineStyle !== 'none', 'Failed work saves must retain a visible focus outline.');
   fixture.failStorage = false;
   const saveCall: typeof orca.host.call = orca.host.call;
   let releaseSave: (() => void) | undefined;
@@ -366,7 +365,7 @@ export async function run(): Promise<string[]> {
     }
     return saveCall(method, params);
   };
-  walkButton.click();
+  choose('walk');
   await until((): boolean => releaseSave !== undefined);
   button('motion').focus();
   releaseSave!();
@@ -375,8 +374,7 @@ export async function run(): Promise<string[]> {
   releaseSave = undefined;
   select().click();
   button('battle-fight').click();
-  walkButton.focus();
-  walkButton.click();
+  choose('walk');
   await until((): boolean => releaseSave !== undefined);
   document.getElementById('species-panel')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   check(document.activeElement === select(), 'Escape during a pending save must restore Poké Ball focus.');
@@ -385,7 +383,7 @@ export async function run(): Promise<string[]> {
   orca.host.call = saveCall;
   select().click();
   button('battle-fight').click();
-  workAnimation.querySelector<HTMLButtonElement>('button[value="walk"]')!.click();
+  choose('walk');
   await until((): boolean => !workAnimation.disabled);
   check(!document.getElementById('species-panel')!.matches(':popover-open'), 'Saving a work animation must close the popup.');
   check(document.activeElement === select(), 'Saving a work animation must restore Poké Ball focus.');
@@ -401,7 +399,7 @@ export async function run(): Promise<string[]> {
   check(fixture.calls.some((call): boolean => call.method === 'storage.set' && call.params!.key.endsWith('.work') && (call.params as { key: string; value?: unknown }).value === 'walk'), 'Work animation must save separately from species.');
   select().click();
   button('battle-fight').click();
-  workAnimation.querySelector<HTMLButtonElement>('button[value="tumbleback"]')!.click();
+  choose('tumbleback');
   await until((): boolean => !workAnimation.disabled);
   const tumbleSprite: HTMLElement = firstCard().querySelector('.sprite')!;
   if (reduceMotion) {
@@ -415,7 +413,7 @@ export async function run(): Promise<string[]> {
   }
   select().click();
   button('battle-fight').click();
-  workAnimation.querySelector<HTMLButtonElement>('button[value="shock"]')!.click();
+  choose('shock');
   await until((): boolean => !workAnimation.disabled);
   passed.push('Pikachu work animation choice saves and switches immediately');
   check(!document.getElementById('battle-back'), 'Popup must not include a Back button.');

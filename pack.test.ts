@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  autoScale, checkSheet, opaqueBounds, packId, packName, parsePack, sheetNames,
+  autoScale, checkFit, checkSheet, extraNames, opaqueBounds, packId, packName, parsePack, sheetNames, sheetScale,
   type Measured, type PackAnimation, type PackManifest
 } from './panel/pack.ts';
 
@@ -15,6 +15,10 @@ function manifestText(overrides: Record<string, unknown> = {}, walk: Partial<Pac
     animations: { walk: animation({ file: 'walk.png', ...walk }), idle: animation({ file: 'idle.png' }), sleep: animation({ file: 'idle.png' }) },
     ...overrides
   });
+}
+
+function extraAnimations(extras: Record<string, unknown>): string {
+  return JSON.stringify({ name: 'a', animations: { walk: animation(), idle: animation(), sleep: animation(), ...extras } });
 }
 
 function pngHeader(width: number, height: number): Uint8Array {
@@ -36,6 +40,28 @@ test('parsePack accepts a valid pack, trims the name and keeps shared sheets onc
   assert.equal(parsePack(manifestText({ scale: 2.5 })).scale, 2.5);
 });
 
+test('parsePack keeps extra animations after walk, idle and sleep with their own names', (): void => {
+  const manifest: PackManifest = parsePack(extraAnimations({ Hop: animation({ file: 'hop.png' }), 'Big jump': animation({ file: 'hop.png', row: 1 }), a_b: animation() }));
+  assert.deepEqual(extraNames(manifest), ['Hop', 'Big jump', 'a_b']);
+  assert.deepEqual(sheetNames(manifest), ['a.png'], 'extras are read separately because they may be skipped');
+  assert.equal(manifest.animations['Big jump'].row, 1);
+  assert.deepEqual(extraNames(parsePack(manifestText())), []);
+});
+
+test('checkFit applies the walk rules to one animation', (): void => {
+  checkFit('a.png', 'hop', animation(), 32, 16);
+  assert.throws((): void => checkFit('a.png', 'hop', animation(), 31, 16), /hop needs width × columns = 32 px/);
+  assert.throws((): void => checkFit('a.png', 'hop', animation({ row: 1 }), 32, 16), /hop row 1 is below the bottom/);
+});
+
+test('sheetScale lowers the sprite scale to fit 88 px wide and 50 px tall, never raises it', (): void => {
+  // 100 px frame, opaque from edge to edge: 88 / (2 * 50) = 0.88.
+  assert.equal(sheetScale(2, 100, { left: 0, top: 10, right: 100, bottom: 30 }), 0.88);
+  // 40 px frame, opaque 5 to 35 wide and 10 to 50 tall: width gives 88 / 30 = 2.93, height gives 50 / 40 = 1.25.
+  assert.equal(sheetScale(2, 40, { left: 5, top: 10, right: 35, bottom: 50 }), 1.25);
+  assert.equal(sheetScale(1, 40, { left: 5, top: 10, right: 35, bottom: 50 }), 1);
+});
+
 test('parsePack rejects bad input with a message that names the field', (): void => {
   const cases: [string, RegExp][] = [
     ['{', /not valid JSON/],
@@ -47,7 +73,15 @@ test('parsePack rejects bad input with a message that names the field', (): void
     [manifestText({ scale: 0 }), /scale must be a number above 0/],
     [manifestText({ scale: 9 }), /scale must be a number above 0/],
     [manifestText({ animations: { walk: animation(), idle: animation() } }), /animations.sleep is required/],
-    [JSON.stringify({ name: 'a', animations: { walk: animation(), idle: animation(), sleep: animation(), shock: animation() } }), /unknown key "shock"/],
+    [extraAnimations({ shock: animation() }), /animations.shock is not a usable animation name/],
+    [extraAnimations({ Tumble: animation() }), /animations.Tumble is not a usable animation name/],
+    [extraAnimations({ _hop: animation() }), /not a usable animation name/],
+    [extraAnimations({ ' hop': animation() }), /not a usable animation name/],
+    [extraAnimations({ ['x'.repeat(25)]: animation() }), /not a usable animation name/],
+    [extraAnimations({ 'a/b': animation() }), /not a usable animation name/],
+    [extraAnimations({ Hop: animation(), hop: animation() }), /animations.hop repeats another animation name/],
+    [extraAnimations({ Hop: animation({ columns: 3 }) }), /animations.Hop.durations must list one time/],
+    [extraAnimations({ Hop: 5 }), /animations.Hop must be an object/],
     [manifestText({}, { columns: 3 }), /durations must list one time/],
     [manifestText({}, { columns: 0, durations: [] }), /columns must be a whole number from 1 to 64/],
     [manifestText({}, { width: 1.5 }), /width must be a whole number from 1 to 256/],

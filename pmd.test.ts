@@ -71,7 +71,9 @@ test('finishPmd lowers idle to the walk anchor and scales the work sheets', (): 
   const idle: PmdBuilt = built(40, 56, 10, 2, 30, 26);
   const set: Record<string, PmdBuilt> = {
     walk, idle, sleep: built(40, 40, 10, 10, 30, 30),
-    shock: built(40, 50, 10, 5, 30, 45), tumble: built(40, 50, 10, 5, 30, 45)
+    shock: built(40, 50, 10, 5, 30, 45), tumble: built(40, 50, 10, 5, 30, 45),
+    // Extra sheets: 100 px wide edge to edge gives 88 / (2 * 50) = 0.88; a short narrow one is capped by the 1.3889 sprite scale.
+    wide: built(100, 40, 0, 10, 100, 30), small: built(40, 40, 15, 15, 25, 25)
   };
   assert.equal(idle.geometry.bottomOffset, 30);
   const scale: number = finishPmd(set);
@@ -81,4 +83,7 @@ test('finishPmd lowers idle to the walk anchor and scales the work sheets', (): 
   assert.equal(set.shock.geometry.rotatedBottomOffsets, undefined);
   assert.equal(set.tumble.geometry.scale, 1.25);
   assert.deepEqual(set.tumble.geometry.rotatedBottomOffsets, [15, 15]);
+  assert.equal(set.wide.geometry.scale, 0.88);
+  assert.equal(set.small.geometry.scale, scale);
+  assert.equal(set.wide.geometry.rotatedBottomOffsets, undefined, 'extra sheets play in place, they do not tumble');
 });

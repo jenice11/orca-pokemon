@@ -7,6 +7,14 @@ const CONTROL_CHARACTERS: RegExp = /[\u0000-\u001f\u007f]/;
 
 export type PackAnimationName = 'walk' | 'idle' | 'sleep';
 export const PACK_ANIMATIONS: readonly PackAnimationName[] = ['walk', 'idle', 'sleep'];
+// Extra animation names must not collide with these keys: shock and the tumble pair have special motion.
+const RESERVED_ANIMATIONS: readonly string[] = [...PACK_ANIMATIONS, 'shock', 'tumble', 'tumbleback'];
+const EXTRA_NAME: RegExp = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,23}$/;
+
+// Starts with a letter or digit so that a name can never be __proto__.
+export function isExtraName(name: string): boolean {
+  return EXTRA_NAME.test(name) && !RESERVED_ANIMATIONS.includes(name.toLowerCase());
+}
 
 export interface PackAnimation {
   file: string;
@@ -20,7 +28,7 @@ export interface PackAnimation {
 export interface PackManifest {
   name: string;
   scale?: number;
-  animations: Record<PackAnimationName, PackAnimation>;
+  animations: Record<PackAnimationName, PackAnimation> & Record<string, PackAnimation>;
 }
 
 export interface Bounds {
@@ -110,16 +118,26 @@ export function parsePack(source: string): PackManifest {
   const object: Record<string, unknown> = plainObject(json, 'file');
   onlyKeys(object, ['name', 'scale', 'animations'], 'file');
   const animations: Record<string, unknown> = plainObject(object.animations, 'animations');
-  onlyKeys(animations, PACK_ANIMATIONS, 'animations');
   for (const name of PACK_ANIMATIONS) {
     if (animations[name] === undefined) fail(`animations.${name} is required.`);
+  }
+  const extras: Record<string, PackAnimation> = {};
+  const seen: Set<string> = new Set<string>();
+  for (const name of Object.keys(animations).filter((key: string): boolean => !(PACK_ANIMATIONS as readonly string[]).includes(key))) {
+    if (!isExtraName(name)) {
+      fail(`animations.${name} is not a usable animation name. Use 1 to 24 letters, digits, spaces, - or _, starting with a letter or digit, and not walk, idle, sleep, shock, tumble or tumbleback.`);
+    }
+    if (seen.has(name.toLowerCase())) fail(`animations.${name} repeats another animation name (capital letters do not make a name different).`);
+    seen.add(name.toLowerCase());
+    extras[name] = parseAnimation(animations[name], `animations.${name}`);
   }
   const manifest: PackManifest = {
     name: text(object.name, 'name', MAX_NAME_LENGTH),
     animations: {
       walk: parseAnimation(animations.walk, 'animations.walk'),
       idle: parseAnimation(animations.idle, 'animations.idle'),
-      sleep: parseAnimation(animations.sleep, 'animations.sleep')
+      sleep: parseAnimation(animations.sleep, 'animations.sleep'),
+      ...extras
     }
   };
   if (object.scale !== undefined) manifest.scale = positive(object.scale, 'scale', 8);
@@ -134,7 +152,12 @@ export function packName(value: string): string {
   return name;
 }
 
-// Each PNG once, in walk, idle, sleep order.
+// Names of the extra animations, in manifest order.
+export function extraNames(manifest: PackManifest): string[] {
+  return Object.keys(manifest.animations).filter((name: string): boolean => !(PACK_ANIMATIONS as readonly string[]).includes(name));
+}
+
+// Each required PNG once, in walk, idle, sleep order. Extra animations are read separately because they may be skipped.
 export function sheetNames(manifest: PackManifest): string[] {
   return [...new Set(PACK_ANIMATIONS.map((name: PackAnimationName): string => manifest.animations[name].file))];
 }
@@ -154,17 +177,20 @@ export function readPngSize(file: string, bytes: Uint8Array): { width: number; h
   return { width, height };
 }
 
+export function checkFit(file: string, name: string, animation: PackAnimation, width: number, height: number): void {
+  if (width !== animation.width * animation.columns) {
+    throw new Error(`${file}: ${name} needs width × columns = ${animation.width * animation.columns} px, but the image is ${width} px wide.`);
+  }
+  if ((animation.row + 1) * animation.height > height) {
+    throw new Error(`${file}: ${name} row ${animation.row} is below the bottom of the ${height} px tall image.`);
+  }
+}
+
+// Checks the required walk, idle and sleep animations that use this file.
 export function checkSheet(file: string, bytes: Uint8Array, manifest: PackManifest): { width: number; height: number } {
   const { width, height }: { width: number; height: number } = readPngSize(file, bytes);
   for (const name of PACK_ANIMATIONS) {
-    const animation: PackAnimation = manifest.animations[name];
-    if (animation.file !== file) continue;
-    if (width !== animation.width * animation.columns) {
-      throw new Error(`${file}: ${name} needs width × columns = ${animation.width * animation.columns} px, but the image is ${width} px wide.`);
-    }
-    if ((animation.row + 1) * animation.height > height) {
-      throw new Error(`${file}: ${name} row ${animation.row} is below the bottom of the ${height} px tall image.`);
-    }
+    if (manifest.animations[name].file === file) checkFit(file, name, manifest.animations[name], width, height);
   }
   return { width, height };
 }
@@ -199,6 +225,11 @@ export function autoScale(walk: Measured, idle: Measured, sleep: Measured): numb
     );
   }
   return scale;
+}
+
+// The scale an animation may use: the sprite's scale, lowered so the opaque pixels fit about 88 px wide and 50 px tall.
+export function sheetScale(scale: number, width: number, bounds: Bounds): number {
+  return Math.min(scale, 88 / (2 * Math.max(width / 2 - bounds.left, bounds.right - width / 2)), 50 / (bounds.bottom - bounds.top));
 }
 
 export async function packId(manifest: object, sheets: Uint8Array[]): Promise<string> {
