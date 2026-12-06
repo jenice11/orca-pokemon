@@ -10,7 +10,7 @@ export interface Character {
   animations: { walk: CharacterAnimation; idle: CharacterAnimation; sleep: CharacterAnimation } & Partial<Record<string, CharacterAnimation>>;
 }
 
-export interface WorkChoice {
+export interface AnimationChoice {
   value: string;
   label: string;
 }
@@ -30,44 +30,24 @@ function labelOf(key: string, animation: CharacterAnimation): string {
   return animation.label ?? `${key[0].toUpperCase()}${key.slice(1)}`;
 }
 
-// Walk first, then every other animation by label except idle and sleep. Tumble is the Tumble and TumbleBack pair and is stored as "tumbleback".
-export function workChoices(character: Character): WorkChoice[] {
+// Every animation the sprite has, by label. Tumble is the Tumble and TumbleBack pair and is stored as "tumbleback".
+export function animationChoices(character: Character): AnimationChoice[] {
   const { animations }: Character = character;
-  const choices: WorkChoice[] = [];
+  const choices: AnimationChoice[] = [];
   for (const [key, animation] of Object.entries(animations)) {
-    if (!animation || key === 'walk' || key === 'idle' || key === 'sleep' || key === 'tumble') continue;
+    if (!animation || key === 'tumble') continue;
     if (key === 'tumbleback') {
       if (animations.tumble) choices.push({ value: 'tumbleback', label: 'Tumble' });
       continue;
     }
     choices.push({ value: key, label: labelOf(key, animation) });
   }
-  choices.sort((a: WorkChoice, b: WorkChoice): number => a.label.localeCompare(b.label));
-  return [{ value: 'walk', label: 'Walk' }, ...choices];
+  return choices.sort((a: AnimationChoice, b: AnimationChoice): number => a.label.localeCompare(b.label));
 }
 
-// The Work menu is shown when there is a choice besides Walk.
-export function hasWorkChoices(character: Character): boolean {
-  return workChoices(character).length > 1;
-}
-
-// A saved value the sprite no longer has falls back to Shock, else Walk.
-export function resolveWork(choices: WorkChoice[], wanted: string): string {
-  if (choices.some((choice: WorkChoice): boolean => choice.value === wanted)) return wanted;
-  return choices.some((choice: WorkChoice): boolean => choice.value === 'shock') ? 'shock' : 'walk';
-}
-
-// What a sprite may play while it waits or is done: every animation that stays in place, so not Walk, Shock or Tumble.
-export function restChoices(character: Character): WorkChoice[] {
-  const choices: WorkChoice[] = [];
-  for (const [key, animation] of Object.entries(character.animations)) {
-    if (!animation || key === 'walk' || key === 'shock' || key === 'tumble' || key === 'tumbleback') continue;
-    choices.push({ value: key, label: labelOf(key, animation) });
-  }
-  return choices.sort((a: WorkChoice, b: WorkChoice): number => a.label.localeCompare(b.label));
-}
-
-// A saved value the sprite no longer has gives the fallback.
-export function resolveRest(choices: WorkChoice[], wanted: string, fallback: string): string {
-  return choices.some((choice: WorkChoice): boolean => choice.value === wanted) ? wanted : fallback;
+// The sheet that a choice plays first. Tumble starts with the Tumble sheet.
+export function sheetFor(character: Character, value: string): CharacterAnimation {
+  const sheet: CharacterAnimation | undefined = character.animations[value === 'tumbleback' ? 'tumble' : value];
+  if (!sheet) throw new Error(`${character.name} has no ${value} animation.`);
+  return sheet;
 }

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { findCharacter, type Character } from './panel/characters.ts';
-import { compactSettings, parseSettings, replaceSettings, resolveSettings, savedSettings, type SpriteSettings } from './panel/sprite-settings.ts';
+import {
+  builtInAnimation, compactSettings, defaultAnimation, parseSettings, pickAnimation, replaceSettings, resolveSpeed, savedSettings, type SpriteSettings
+} from './panel/sprite-settings.ts';
 import type { SpriteAnimation } from './panel/sprites.ts';
 
 function sprite(id: string, extras: string[]): Character {
@@ -10,14 +12,22 @@ function sprite(id: string, extras: string[]): Character {
   return { ...base, id, animations: { ...base.animations, ...Object.fromEntries(extras.map((name: string): [string, SpriteAnimation] => [name, sheet])) } };
 }
 
-test('compactSettings keeps only valid values that differ from the defaults', (): void => {
-  assert.deepEqual(compactSettings({ speed: 2, idle: 'hop', done: 'big jump' }), { speed: 2, idle: 'hop', done: 'big jump' });
-  assert.deepEqual(compactSettings({ speed: 1, idle: 'idle', done: 'sleep' }), {});
-  assert.deepEqual(compactSettings({ speed: 3, idle: 'Hop', done: '../x' }), {}, 'a speed outside the list and names that are not stored keys are dropped');
-  assert.deepEqual(compactSettings({ speed: '2', idle: 5, done: null }), {});
-  assert.deepEqual(compactSettings({ idle: 'x'.repeat(25) }), {});
+test('compactSettings keeps only valid values that differ from the built-in defaults', (): void => {
+  assert.deepEqual(
+    compactSettings({ speed: 2, work: 'walk', blocked: 'hop', waiting: 'sleep', done: 'big jump' }),
+    { speed: 2, work: 'walk', blocked: 'hop', waiting: 'sleep', done: 'big jump' }
+  );
+  assert.deepEqual(compactSettings({ speed: 1, work: 'shock', blocked: 'idle', waiting: 'idle', done: 'sleep' }), {});
+  assert.deepEqual(compactSettings({ speed: 3, work: 'Hop', blocked: '../x', waiting: 5, done: null }), {}, 'a speed outside the list and names that are not stored keys are dropped');
+  assert.deepEqual(compactSettings({ speed: '2', done: 'x'.repeat(25) }), {});
   assert.deepEqual(compactSettings(undefined), {});
   assert.deepEqual(compactSettings('speed'), {});
+});
+
+test('compactSettings reads a saved idle from the earlier version as Blocked and Waiting', (): void => {
+  assert.deepEqual(compactSettings({ idle: 'hop', done: 'hop' }), { blocked: 'hop', waiting: 'hop', done: 'hop' });
+  assert.deepEqual(compactSettings({ idle: 'hop', blocked: 'sleep' }), { blocked: 'sleep', waiting: 'hop' }, 'a new value wins over the old idle');
+  assert.deepEqual(compactSettings({ idle: 'idle' }), {});
 });
 
 test('parseSettings reads the stored object, skipping entries that hold nothing useful', (): void => {
@@ -29,22 +39,39 @@ test('parseSettings reads the stored object, skipping entries that hold nothing 
   assert.equal(({} as Record<string, unknown>).speed, undefined, 'the stored key must not reach Object.prototype');
 });
 
-test('resolveSettings gives defaults, saved values, and falls back when the animation is gone', (): void => {
+test('built-in defaults: Work plays Shock when there is one, else Walk; the others are fixed', (): void => {
+  assert.equal(builtInAnimation(findCharacter(25)!, 'work'), 'shock');
+  assert.equal(builtInAnimation(findCharacter(1)!, 'work'), 'walk');
+  assert.deepEqual((['blocked', 'waiting', 'done'] as const).map((state) => builtInAnimation(findCharacter(1)!, state)), ['idle', 'idle', 'sleep']);
+});
+
+test('defaultAnimation uses the sprite setting and falls back when the animation is gone', (): void => {
   const hop: Character = sprite('user:hop', ['hop']);
   replaceSettings(new Map<string, SpriteSettings>());
-  assert.deepEqual(resolveSettings(hop), { speed: 1, idle: 'idle', done: 'sleep' });
-  replaceSettings(new Map<string, SpriteSettings>([['user:hop', { speed: 1.5, idle: 'hop', done: 'ghost' }]]));
-  assert.deepEqual(savedSettings(hop), { speed: 1.5, idle: 'hop', done: 'ghost' });
-  assert.deepEqual(resolveSettings(hop), { speed: 1.5, idle: 'hop', done: 'sleep' }, 'a missing done animation falls back to Sleep');
-  assert.deepEqual(resolveSettings(sprite('user:hop', [])), { speed: 1.5, idle: 'idle', done: 'sleep' }, 'a re-import without Hop falls back to Idle');
-  assert.deepEqual(resolveSettings(sprite('user:other', ['hop'])), { speed: 1, idle: 'idle', done: 'sleep' }, 'settings belong to one sprite');
-  assert.deepEqual(resolveSettings(findCharacter(25)!), { speed: 1, idle: 'idle', done: 'sleep' }, 'built-in sprites use the defaults');
+  assert.deepEqual((['work', 'blocked', 'waiting', 'done'] as const).map((state) => defaultAnimation(hop, state)), ['walk', 'idle', 'idle', 'sleep']);
+  replaceSettings(new Map<string, SpriteSettings>([['user:hop', { speed: 1.5, work: 'hop', waiting: 'ghost', done: 'hop' }]]));
+  assert.deepEqual(savedSettings(hop), { speed: 1.5, work: 'hop', waiting: 'ghost', done: 'hop' });
+  assert.deepEqual((['work', 'blocked', 'waiting', 'done'] as const).map((state) => defaultAnimation(hop, state)), ['hop', 'idle', 'idle', 'hop'], 'a missing animation falls back to the built-in one');
+  assert.equal(defaultAnimation(sprite('user:hop', []), 'work'), 'walk', 'a re-import without Hop falls back');
+  assert.equal(defaultAnimation(sprite('user:other', ['hop']), 'work'), 'walk', 'settings belong to one sprite');
+  assert.equal(resolveSpeed(hop), 1.5);
+  assert.equal(resolveSpeed(sprite('user:other', [])), 1);
   replaceSettings(new Map<string, SpriteSettings>());
 });
 
-test('travelling animations cannot be saved as idle or done', (): void => {
+test('any animation may be the default of any state, including Shock and Tumble', (): void => {
   const pikachu: Character = findCharacter(25)!;
-  replaceSettings(new Map<string, SpriteSettings>([['25', { idle: 'shock', done: 'tumbleback' }]]));
-  assert.deepEqual(resolveSettings(pikachu), { speed: 1, idle: 'idle', done: 'sleep' });
+  replaceSettings(new Map<string, SpriteSettings>([['25', { blocked: 'shock', done: 'tumbleback', work: 'sleep' }]]));
+  assert.deepEqual((['work', 'blocked', 'waiting', 'done'] as const).map((state) => defaultAnimation(pikachu, state)), ['sleep', 'shock', 'idle', 'tumbleback']);
+  replaceSettings(new Map<string, SpriteSettings>());
+});
+
+test('pickAnimation: the agent choice wins, then the sprite default', (): void => {
+  const hop: Character = sprite('user:hop', ['hop']);
+  replaceSettings(new Map<string, SpriteSettings>([['user:hop', { done: 'hop' }]]));
+  assert.equal(pickAnimation(hop, 'done', undefined), 'hop');
+  assert.equal(pickAnimation(hop, 'done', 'walk'), 'walk');
+  assert.equal(pickAnimation(hop, 'done', 'ghost'), 'hop', 'an agent choice the sprite no longer has is ignored');
+  assert.equal(pickAnimation(hop, 'blocked', undefined), 'idle');
   replaceSettings(new Map<string, SpriteSettings>());
 });

@@ -47,7 +47,7 @@ Use PNG files with a transparent background. The size on screen is fitted automa
 
 ## `pack.json`
 
-One pack is one character. It needs `walk`, `idle` and `sleep`. Any other animation you add shows up in the **Work** menu (see below).
+One pack is one character. It needs `walk`, `idle` and `sleep`. Any other animation you add can be chosen for any agent state in the **Animations** menu (see below).
 
 ```json
 {
@@ -73,7 +73,7 @@ One pack is one character. It needs `walk`, `idle` and `sleep`. Any other animat
 
 Unknown keys are rejected so typos do not pass silently.
 
-### Extra animations (Work menu)
+### Extra animations (Animations menu)
 
 Add more entries under `animations`, with the same fields as `walk`:
 
@@ -81,7 +81,7 @@ Add more entries under `animations`, with the same fields as `walk`:
 "Hop": { "file": "hop.png", "width": 32, "height": 32, "columns": 4, "row": 0, "durations": [80, 80, 80, 80] }
 ```
 
-- The name is what the Work menu shows: 1 to 24 letters, digits, spaces, `-` or `_`, starting with a letter or digit. `walk`, `idle`, `sleep`, `shock`, `tumble` and `tumbleback` are taken, and two names that differ only in capital letters count as the same.
+- The name is what the Animations list shows: 1 to 24 letters, digits, spaces, `-` or `_`, starting with a letter or digit. `walk`, `idle`, `sleep`, `shock`, `tumble` and `tumbleback` are taken, and two names that differ only in capital letters count as the same.
 - In `pack.json` an extra animation is a plain loop that plays in place. It does not turn or tumble.
 - Each one is sized to fit the same 88 × 50 px box as the other animations.
 - A sheet that is missing, too big, not a PNG, too small for its `row`, empty or over the 1 MB limit is skipped, and the message says how many were skipped. The required `walk`, `idle` and `sleep` sheets still fail the whole import.
@@ -92,9 +92,9 @@ Zip a sprite folder that holds `AnimData.xml` and its `*-Anim.png` sheets.
 
 - `Walk`, `Idle` and `Sleep` are required. `CopyOf` entries in `AnimData.xml` are followed.
 - Walk uses row 2 of its sheet and the other animations use row 0, the same as the bundled sprites. Durations are read in 1/60 second ticks.
-- Every other animation that has its own sheet in the zip can be imported (see Choosing what to import) and then appears in the **Work** menu: Walk first, then the rest by name. Names that are aliases (`CopyOf`) are hidden, and animations listed in `AnimData.xml` without a sheet in the zip are ignored. `Idle` and `Sleep` are not offered because they mean waiting and done.
+- Every other animation that has its own sheet in the zip can be imported (see Choosing what to import) and then appears in the **Animations** list, by name, with Walk, Idle, Sleep and the rest. Names that are aliases (`CopyOf`) are hidden, and animations listed in `AnimData.xml` without a sheet in the zip are ignored.
 - A normal animation loops in place on row 0, scaled to fit. `Shock` turns through 8 directions and needs 8 rows. `Tumble` and `TumbleBack` travel together as one **Tumble** choice and need at least 2 frames each; they only count as a pair when both are in the zip.
-- A sheet that is too big, not a PNG, does not match `AnimData.xml`, is empty, does not fit its Shock or Tumble rule, or would push the sprite over 1 MB is skipped, and the message says how many. If the zip has no other sheets, the sprite imports without a Work menu and the message says so.
+- A sheet that is too big, not a PNG, does not match `AnimData.xml`, is empty, does not fit its Shock or Tumble rule, or would push the sprite over 1 MB is skipped, and the message says how many. If the zip has no other sheets, the sprite imports with only Walk, Idle and Sleep and the message says so.
 
 ## Limits
 
@@ -124,12 +124,11 @@ Importing the same zip with a different choice makes a separate sprite. The same
 - Importing the same content again does nothing. The same name with different content is a separate sprite.
 - **Customize:** press the sliders button to open that sprite's Customize page, and the back arrow to return. A change saves at once and every agent card that shows the sprite updates.
   - **Speed** (0.5×, 0.75×, 1×, 1.5×, 2×) changes how fast the animation frames play. Tumble keeps its 3.6 second trip.
-  - **Idle animation** is what the sprite plays while its agent is idle, blocked or waiting. The default is Idle.
-  - **Done animation** is what it plays when the agent is done. The default is Sleep.
-  - Idle and Done list the animations that stay in place: Idle, Sleep and your extra animations. Walk, Shock and Tumble move, so they are not offered.
-  - The reset arrow returns all three to the defaults.
-  - Settings belong to the sprite, not to one agent, and only imported sprites have them. They are saved by sprite, so importing the same zip again brings them back. The Work animation is still chosen per agent in the Poké Ball popup.
-  - If a saved animation is no longer in the sprite, it plays Idle or Sleep.
+  - **Work, Blocked, Waiting and Done animation** are what the sprite plays by default in each agent state. The built-in defaults are Shock (or Walk if the sprite has no Shock), Idle, Idle and Sleep. Any animation of the sprite can be used for any state.
+  - The reset arrow returns everything to the defaults.
+  - Settings belong to the sprite, not to one agent, and only imported sprites have them. They are saved by sprite, so importing the same zip again brings them back.
+  - An agent can still choose its own animation for a state in the Poké Ball popup (**Animations**). That choice wins over the sprite default, and the sprite's default carries a **default** tag in that list.
+  - If a saved animation is no longer in the sprite, the state plays its built-in default.
 
 ## Messages and what to do
 
@@ -141,7 +140,7 @@ Importing the same zip with a different choice makes a separate sprite. The same
 | The zip has both pack.json and AnimData.xml. | Keep only one of them. |
 | The zip holds more than one sprite folder. | Zip a single folder. |
 | … extra animations skipped. | Some optional sheets were not usable. The sprite itself imported; check those sheets against the limits above. |
-| No Work animations: the zip has no sheets besides Walk, Idle and Sleep. | Add more sheets to the zip if you want a Work menu. |
+| No Work animations: the zip has no sheets besides Walk, Idle and Sleep. | Add more sheets to the zip if you want more animations to choose from. |
 | Missing walk.png. | A sheet named in the data is not in the zip folder. |
 | `walk.png`: needs width × columns = 128 px, but the image is … px wide. | The frame width or column count does not match the PNG. |
 | … durations / columns | The number of durations must equal the number of columns. |

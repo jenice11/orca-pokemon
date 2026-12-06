@@ -46,16 +46,16 @@ const metadata = fs.readFileSync('panel/sprites.ts', 'utf8');
 const pokemon = JSON.parse(metadata.split('export const POKEMON: Pokemon[] = ')[1].trim().replace(/;$/, ''));
 const characters = fs.readFileSync('panel/characters.ts', 'utf8');
 const helpers = characters.slice(characters.indexOf('function labelOf')).replaceAll('export ', '');
-const context = vm.createContext({ paused: true, speed: 1, idle: 'idle', resolveSettings: () => ({ speed: context.speed, idle: context.idle, done: 'sleep' }), document: { hidden: false }, Option: class { constructor(text, value) { this.text = text; this.value = value; } } });
+const context = vm.createContext({ paused: true, speed: 1, STATE_OF: { working: 'work', blocked: 'blocked', waiting: 'waiting', done: 'done', unknown: 'waiting' }, resolveSpeed: () => context.speed, pickAnimation: (species, state, override) => override ?? { work: species.animations.shock ? 'shock' : 'walk', blocked: 'idle', waiting: 'idle', done: 'sleep' }[state], document: { hidden: false }, Option: class { constructor(text, value) { this.text = text; this.value = value; } } });
 vm.runInContext(ts.transpileModule(helpers + renderer, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context);
-const ui = (extra) => ({ saving: false, select: {}, workSelect: { options: [], setAttribute() {}, replaceChildren(...items) { this.options = items; } }, ...extra });
+const ui = (extra) => ({ saving: false, select: {}, overrides: {}, ...extra });
 const rendered = {};
 for (const species of pokemon) {
   rendered[species.name] = {};
-  for (const [pose, state] of [['walk', 'working'], ['idle', 'idle'], ['sleep', 'done'], ...(species.animations.shock ? [['shock', 'working'], ['tumble', 'working'], ['tumbleback', 'working']] : [])]) {
+  for (const [pose, state] of [['walk', 'working'], ['idle', 'waiting'], ['sleep', 'done'], ...(species.animations.shock ? [['shock', 'working'], ['tumble', 'working'], ['tumbleback', 'working']] : [])]) {
     // The Tumble choice draws the tumble sheet first; showing the tumbleback sheet alone needs it in that slot.
     const selected = pose === 'tumbleback' ? { ...species, animations: { ...species.animations, tumble: species.animations.tumbleback } } : species;
-    const companion = ui({ row: { state }, dialogue: {}, species: selected, workAnimation: pose === 'tumble' || pose === 'tumbleback' ? 'tumbleback' : pose, sprite: { style: {}, dataset: {} } });
+    const companion = ui({ row: { state }, dialogue: {}, species: selected, overrides: state === 'working' ? { work: pose === 'tumble' || pose === 'tumbleback' ? 'tumbleback' : pose } : {}, sprite: { style: {}, dataset: {} } });
     context.animateSprite(companion);
     if (!companion.sprite.style.backgroundImage.includes(species.animations[pose].path)) throw new Error(`Wrong animation: ${species.name} ${pose}`);
     rendered[species.name][pose] = companion.sprite.style;
@@ -84,7 +84,7 @@ for (const species of pokemon) {
 }
 const pikachu = pokemon.find(species => species.id === 25);
 let tumble;
-context.animateSprite(ui({ row: { state: 'working' }, dialogue: {}, species: pikachu, workAnimation: 'tumbleback', card: { closest() { return null; } }, sprite: {
+context.animateSprite(ui({ row: { state: 'working' }, dialogue: {}, species: pikachu, overrides: { work: 'tumbleback' }, card: { closest() { return null; } }, sprite: {
   style: {}, dataset: {}, animate(frames, options) { tumble = { frames, options }; return { cancel() {} }; }
 } }));
 if (tumble.options.duration !== 3600 || tumble.frames.length !== 19) throw new Error('Wrong tumble timing');
@@ -104,22 +104,21 @@ if (!tumble.frames[0].transform.startsWith('translate(-35px,') ||
     !tumble.frames[7].transform.startsWith('translate(35px,') ||
     !tumble.frames[8].transform.startsWith('translate(35px,') ||
     !tumble.frames[17].transform.startsWith('translate(-35px,')) throw new Error('Wrong tumble travel');
-// Speed shortens frame animations but not the tumble trip; the idle choice picks the idle sheet.
+// Speed shortens frame animations but not the tumble trip; a state choice picks the sheet for that state.
 context.speed = 2;
 let fast;
 const shockCycle = pikachu.animations.shock.durations.reduce((sum, duration) => sum + duration, 0);
-context.animateSprite(ui({ row: { state: 'working' }, dialogue: {}, species: pikachu, workAnimation: 'shock', card: { closest() { return null; } }, sprite: {
+context.animateSprite(ui({ row: { state: 'working' }, dialogue: {}, species: pikachu, overrides: { work: 'shock' }, card: { closest() { return null; } }, sprite: {
   style: {}, dataset: {}, animate(frames, options) { fast = { frames, options }; return { cancel() {} }; }
 } }));
 if (Math.abs(fast.options.duration - shockCycle * 32 / 2) > 0.001) throw new Error('Speed must shorten Shock');
-context.animateSprite(ui({ row: { state: 'working' }, dialogue: {}, species: pikachu, workAnimation: 'tumbleback', card: { closest() { return null; } }, sprite: {
+context.animateSprite(ui({ row: { state: 'working' }, dialogue: {}, species: pikachu, overrides: { work: 'tumbleback' }, card: { closest() { return null; } }, sprite: {
   style: {}, dataset: {}, animate(frames, options) { fast = { frames, options }; return { cancel() {} }; }
 } }));
 if (fast.options.duration !== 3600) throw new Error('Speed must not change the tumble trip');
-context.idle = 'sleep';
-const resting = ui({ row: { state: 'idle' }, dialogue: {}, species: pikachu, card: { closest() { return null; } }, sprite: { style: {}, dataset: {}, animate() { return { cancel() {} }; } } });
+const resting = ui({ row: { state: 'waiting' }, dialogue: {}, species: pikachu, overrides: { waiting: 'sleep' }, card: { closest() { return null; } }, sprite: { style: {}, dataset: {}, animate() { return { cancel() {} }; } } });
 context.animateSprite(resting);
-if (!resting.sprite.style.backgroundImage.includes(pikachu.animations.sleep.path)) throw new Error('Idle choice must pick the idle sheet');
+if (!resting.sprite.style.backgroundImage.includes(pikachu.animations.sleep.path)) throw new Error('A state choice must pick its sheet');
 """], cwd=bundle.ROOT, check=True, capture_output=True, text=True)
         rendered = json.loads(result.stdout)
         text = (bundle.ROOT / "panel/sprites.ts").read_text()

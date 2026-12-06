@@ -387,13 +387,13 @@ export async function verifyPmdUi(): Promise<string> {
   await pickInPicker('Pika PMD');
   await until((): boolean => cardTitle() === 'Change Pokémon: Pika PMD' && spriteImage().includes('blob:'));
   (document.querySelector('.species-picker') as HTMLButtonElement).click();
-  check(!button('battle-fight').disabled, 'A PMD sprite with Shock, Tumble and TumbleBack must have the Work menu.');
-  check(workOptions() === 'walk:Walk,shock:Shock,tumbleback:Tumble', `Pikachu's sheets must give Walk, Shock and Tumble, got ${workOptions()}.`);
+  check(!button('battle-fight').disabled, 'A PMD sprite must have the Animations menu.');
+  check(workOptions() === 'idle,shock,sleep,tumbleback,walk', `Pikachu's sheets must give every animation, got ${workOptions()}.`);
   button('battle-pokemon').click();
   await pickFromOpenPicker('PMD sprite');
   await until((): boolean => cardTitle() === 'Change Pokémon: PMD sprite');
   (document.querySelector('.species-picker') as HTMLButtonElement).click();
-  check(button('battle-fight').disabled, 'A PMD sprite without extra sheets must not offer the Work menu.');
+  check(!button('battle-fight').disabled && workOptions() === 'idle,sleep,walk', `A PMD sprite without extra sheets must list its three base animations, got ${workOptions()}.`);
   await new Promise<void>((resolve: () => void, reject: (reason: Error) => void): void => {
     const request: IDBOpenDBRequest = indexedDB.deleteDatabase('pokemon-agents.sprites');
     request.onsuccess = (): void => resolve();
@@ -418,22 +418,19 @@ export async function verifyPmdSmallWork(): Promise<string> {
   await pickInPicker('PMD sprite');
   await until((): boolean => cardTitle() === 'Change Pokémon: PMD sprite');
   (document.querySelector('.species-picker') as HTMLButtonElement).click();
-  check(!button('battle-fight').disabled && workOptions() === 'walk:Walk,tumbleback:Tumble', `A Shock sheet with fewer than 8 rows must not be offered, got ${workOptions()}.`);
+  check(!button('battle-fight').disabled && workOptions() === 'idle,sleep,tumbleback,walk', `A Shock sheet with fewer than 8 rows must not be offered, got ${workOptions()}.`);
   await deleteDatabase();
   return 'a too small Shock sheet is skipped and the rest of the sprite imports';
 }
 
-// The Work page's menu as "value:label" pairs; opens the popup on the Work page.
+// Opens the Animations page and lists the values of its animation list.
 function workOptions(): string {
-  if (document.getElementById('battle-work')!.hidden) button('battle-fight').click();
-  const picker: HTMLSelectElement = document.querySelector('#battle-work select.work-animation')!;
-  return Array.from(picker.options).map((option: HTMLOptionElement): string => `${option.value}:${option.text}`).join();
+  if (document.getElementById('battle-animations')!.hidden) button('battle-fight').click();
+  return Array.from(document.querySelectorAll<HTMLButtonElement>('#anim-list button')).map((option: HTMLButtonElement): string => option.dataset.value!).join();
 }
 
 function chooseWork(value: string): void {
-  const picker: HTMLSelectElement = document.querySelector('#battle-work select.work-animation')!;
-  picker.value = value;
-  picker.dispatchEvent(new Event('change', { bubbles: true }));
+  Array.from(document.querySelectorAll<HTMLButtonElement>('#anim-list button')).find((option: HTMLButtonElement): boolean => option.dataset.value === value)!.click();
 }
 
 function addAnim(document_: XMLDocument, name: string, entry?: PmdEntry, copyOf?: string): void {
@@ -488,9 +485,8 @@ export async function prepareExtras(): Promise<void> {
   const sprite: HTMLElement = firstCard().querySelector('.sprite')!;
   const before: string = spriteImage();
   (document.querySelector('.species-picker') as HTMLButtonElement).click();
-  check(workOptions() === 'walk:Walk,hop:Hop,shock:Shock,tumbleback:Tumble', `Hop, Shock and Tumble must be listed, with no Strike alias, Huge or Broken, got ${workOptions()}.`);
+  check(workOptions() === 'hop,idle,shock,sleep,tumbleback,walk', `Hop, Shock and Tumble must be listed, with no Strike alias, Huge or Broken, got ${workOptions()}.`);
   chooseWork('hop');
-  await until((): boolean => !document.getElementById('species-panel')!.matches(':popover-open'));
   await until((): boolean => spriteImage() !== before);
   check(spriteImage().includes('blob:') && sprite.dataset.turning === 'false' && sprite.dataset.tumbling === 'false', 'Hop must loop in place, without Shock turning or Tumble travel.');
   check(fixture.calls.some((call): boolean => call.method === 'storage.set' && call.params!.key.endsWith('.work') && call.params!.value === 'hop'), 'The Hop choice must be saved as "hop".');
@@ -503,7 +499,7 @@ export async function verifyExtrasReload(): Promise<string> {
   check(sprite.dataset.turning === 'false' && sprite.dataset.tumbling === 'false', 'The saved Hop choice must survive a reload.');
   (document.querySelector('.species-picker') as HTMLButtonElement).click();
   workOptions();
-  check((document.querySelector('#battle-work select.work-animation') as HTMLSelectElement).value === 'hop', 'The Work menu must show the saved Hop choice after a reload.');
+  check(document.querySelector<HTMLElement>('#anim-list [aria-selected="true"]')!.dataset.value === 'hop', 'The Animations page must show the saved Hop choice after a reload.');
   await deleteDatabase();
   return 'a PMD zip with extra sheets offers them in the Work menu and keeps the choice';
 }
@@ -540,8 +536,9 @@ export async function prepareCustomize(): Promise<void> {
   const page: HTMLElement = document.getElementById('sprites-customize')!;
   check(!page.hidden && document.getElementById('sprites-main')!.hidden && document.getElementById('customize-title')!.textContent === 'Customize PMD sprite', 'The Customize page must replace the sprite list and be named after the sprite.');
   check(popup().getAttribute('aria-labelledby') === 'customize-title' && document.activeElement === field('customize-speed'), 'The Customize page must name the dialog and focus the first control.');
-  check(options('customize-speed') === '0.5,0.75,1,1.5,2' && options('customize-idle') === 'hop,idle,sleep' && options('customize-done') === 'hop,idle,sleep', 'Speed and the in-place animations must be listed.');
-  check(field('customize-speed').value === '1' && field('customize-idle').value === 'idle' && field('customize-done').value === 'sleep', 'The defaults must be Speed 1×, Idle and Sleep.');
+  const all: string = 'hop,idle,shock,sleep,tumbleback,walk';
+  check(options('customize-speed') === '0.5,0.75,1,1.5,2' && ['work', 'blocked', 'waiting', 'done'].every((state: string): boolean => options(`customize-${state}`) === all), 'Speed and every animation must be listed for every state.');
+  check(field('customize-speed').value === '1' && field('customize-work').value === 'shock' && field('customize-blocked').value === 'idle' && field('customize-waiting').value === 'idle' && field('customize-done').value === 'sleep', 'The defaults must be Speed 1×, Shock, Idle, Idle and Sleep.');
   const panelBox: DOMRect = popup().getBoundingClientRect();
   check(Array.from(document.querySelectorAll<HTMLElement>('#sprites-customize select, #sprites-customize button')).every((control: HTMLElement): boolean => control.getBoundingClientRect().right <= panelBox.right && control.getBoundingClientRect().left >= panelBox.left), 'The Customize controls must fit inside the popup.');
   choose('customize-done', 'hop');
@@ -563,10 +560,25 @@ export async function verifyCustomizeReload(): Promise<string> {
   await until((): boolean => doneImage().includes('blob:'));
   check(Math.abs(doneDuration() - Number(sessionStorage.getItem('customize-duration'))) < 0.001, 'The saved speed and done animation must survive a reload.');
   const hop: string = doneImage();
+  // The sprite's default shows in the Poké Ball menu, an agent's own choice wins, and choosing the default again clears it.
+  (doneCard().querySelector('.species-picker') as HTMLButtonElement).click();
+  workOptions();
+  const listed = (): HTMLElement => document.querySelector<HTMLElement>('#anim-list [aria-selected="true"]')!;
+  const doneSaves = (): number => fixture.calls.filter((call): boolean => call.method === 'storage.set' && call.params!.key.endsWith('.done')).length;
+  check(document.querySelector('#anim-states [aria-pressed="true"]')!.getAttribute('data-state') === 'done' && listed().dataset.value === 'hop' && listed().querySelector('.tag')!.textContent === 'default', 'The sprite default must be selected and tagged in the Poké Ball menu.');
+  check(document.getElementById('anim-caption')!.textContent!.includes('sprite default'), 'The caption must say the animation comes from the sprite default.');
+  const saved: number = doneSaves();
+  chooseWork('idle');
+  await until((): boolean => doneSaves() > saved && doneImage() !== hop);
+  check(document.getElementById('anim-caption')!.textContent!.includes('chosen for this agent') && listed().dataset.value === 'idle', 'An agent choice must win over the sprite default.');
+  chooseWork('hop');
+  await until((): boolean => doneImage() === hop && document.getElementById('anim-caption')!.textContent!.includes('sprite default'));
+  check(fixture.calls.filter((call): boolean => call.method === 'storage.set' && call.params!.key.endsWith('.done')).pop()!.params!.value === '', 'Choosing the default must clear the agent choice.');
+  (document.getElementById('species-panel') as HTMLElement).hidePopover();
   await openSprites();
   const id: string = rowId()[0];
   (row(id).querySelector('[data-action="customize"]') as HTMLButtonElement).click();
-  check(field('customize-speed').value === '2' && field('customize-done').value === 'hop' && field('customize-idle').value === 'idle', 'The Customize page must show the saved settings after a reload.');
+  check(field('customize-speed').value === '2' && field('customize-done').value === 'hop' && field('customize-blocked').value === 'idle', 'The Customize page must show the saved settings after a reload.');
   button('customize-reset').click();
   await until((): boolean => doneImage() !== hop && !(document.getElementById('customize-fields') as HTMLFieldSetElement).disabled);
   check(JSON.stringify(savedSettings()) === '{}' && field('customize-speed').value === '1' && field('customize-done').value === 'sleep', 'Reset must clear the saved settings and show the defaults.');
@@ -638,7 +650,7 @@ export async function verifyChoose(): Promise<string> {
   await pickInPicker('PMD sprite');
   await until((): boolean => cardTitle() === 'Change Pokémon: PMD sprite');
   (document.querySelector('.species-picker') as HTMLButtonElement).click();
-  check(workOptions() === 'walk:Walk,hop:Hop', `Only the chosen animation must be kept, got ${workOptions()}.`);
+  check(workOptions() === 'hop,idle,sleep,walk', `Only the chosen animation must be kept, got ${workOptions()}.`);
   (document.getElementById('species-panel') as HTMLElement).hidePopover();
   await openSprites();
   await sendFiles(await extraFiles());
@@ -726,9 +738,9 @@ export async function verifyPackExtras(): Promise<string> {
   await pickInPicker('Test Mon');
   await until((): boolean => cardTitle() === 'Change Pokémon: Test Mon');
   (document.querySelector('.species-picker') as HTMLButtonElement).click();
-  check(workOptions() === 'walk:Walk,big jump:Big jump,hop:Hop', `pack.json extras must be listed by name, got ${workOptions()}.`);
+  check(workOptions() === 'big jump,hop,idle,sleep,walk', `pack.json extras must be listed by name, got ${workOptions()}.`);
   chooseWork('big jump');
-  await until((): boolean => !document.getElementById('species-panel')!.matches(':popover-open'));
+  await until((): boolean => fixture.calls.some((call): boolean => call.method === 'storage.set' && call.params!.key.endsWith('.work') && call.params!.value === 'big jump'));
   check(firstCard().querySelector<HTMLElement>('.sprite')!.dataset.turning === 'false', 'A pack.json extra must be a plain loop.');
   await deleteDatabase();
   return 'pack.json extra animations import as plain Work choices';

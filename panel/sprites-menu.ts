@@ -1,7 +1,7 @@
-import { restChoices, userCharacters, type Character, type WorkChoice } from './characters.ts';
+import { animationChoices, userCharacters, type AnimationChoice, type Character } from './characters.ts';
 import { createThumb, element } from './dom.ts';
 import { MAX_PACK_BYTES, PACK_ANIMATIONS, type PackAnimationName } from './pack.ts';
-import { SPEEDS, compactSettings, resolveSettings, type ResolvedSettings, type SpriteSettings } from './sprite-settings.ts';
+import { SPEEDS, STATES, compactSettings, defaultAnimation, resolveSpeed, type SpriteSettings, type State } from './sprite-settings.ts';
 import { deletePack, inspectSprites, renamePack, type Candidate, type ImportResult, type Inspection } from './user-sprites.ts';
 
 // What the menu needs from the panel: the companions and the picker live in main.ts.
@@ -40,8 +40,12 @@ const importEverything: HTMLButtonElement = element('import-everything');
 const importChoose: HTMLButtonElement = element('import-choose');
 const customizeFields: HTMLFieldSetElement = element('customize-fields');
 const customizeSpeed: HTMLSelectElement = element('customize-speed');
-const customizeIdle: HTMLSelectElement = element('customize-idle');
-const customizeDone: HTMLSelectElement = element('customize-done');
+const customizeStates: Record<State, HTMLSelectElement> = {
+  work: element('customize-work'),
+  blocked: element('customize-blocked'),
+  waiting: element('customize-waiting'),
+  done: element('customize-done')
+};
 
 let host: SpritesMenuHost;
 
@@ -367,19 +371,17 @@ chooseAll.addEventListener('click', (): void => {
 
 customizeSpeed.replaceChildren(...SPEEDS.map((speed: number): HTMLOptionElement => new Option(speed === 1 ? '1× (normal)' : `${speed}×`, String(speed))));
 
-function fillAnimations(select: HTMLSelectElement, choices: WorkChoice[], value: string): void {
-  select.replaceChildren(...choices.map((choice: WorkChoice): HTMLOptionElement => new Option(choice.label, choice.value)));
+function fillAnimations(select: HTMLSelectElement, choices: AnimationChoice[], value: string): void {
+  select.replaceChildren(...choices.map((choice: AnimationChoice): HTMLOptionElement => new Option(choice.label, choice.value)));
   select.value = value;
 }
 
 // Shows what the sprite plays with now.
 function paintCustomize(): void {
   if (!customizing) return;
-  const current: ResolvedSettings = resolveSettings(customizing);
-  const choices: WorkChoice[] = restChoices(customizing);
-  customizeSpeed.value = String(current.speed);
-  fillAnimations(customizeIdle, choices, current.idle);
-  fillAnimations(customizeDone, choices, current.done);
+  const choices: AnimationChoice[] = animationChoices(customizing);
+  customizeSpeed.value = String(resolveSpeed(customizing));
+  for (const state of STATES) fillAnimations(customizeStates[state], choices, defaultAnimation(customizing, state));
 }
 
 type View = 'main' | 'prompt' | 'choose' | 'customize';
@@ -429,9 +431,12 @@ async function saveCustomize(next: SpriteSettings, focus: HTMLElement): Promise<
   }
 }
 
-for (const select of [customizeSpeed, customizeIdle, customizeDone]) {
+for (const select of [customizeSpeed, ...STATES.map((state: State): HTMLSelectElement => customizeStates[state])]) {
   select.addEventListener('change', (): void => {
-    void saveCustomize(compactSettings({ speed: Number(customizeSpeed.value), idle: customizeIdle.value, done: customizeDone.value }), select);
+    void saveCustomize(compactSettings({
+      speed: Number(customizeSpeed.value), work: customizeStates.work.value, blocked: customizeStates.blocked.value,
+      waiting: customizeStates.waiting.value, done: customizeStates.done.value
+    }), select);
   });
 }
 element('customize-reset').addEventListener('click', (): void => { void saveCustomize({}, customizeSpeed); });

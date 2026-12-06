@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findCharacter, hasWorkChoices, resolveRest, resolveWork, restChoices, workChoices, type Character, type WorkChoice } from './panel/characters.ts';
+import { animationChoices, findCharacter, sheetFor, type AnimationChoice, type Character } from './panel/characters.ts';
 import { POKEMON, type Pokemon, type SpriteAnimation } from './panel/sprites.ts';
 
 test('built-in ids are unique', (): void => {
@@ -15,71 +15,49 @@ test('findCharacter returns undefined for ids it does not know', (): void => {
   for (const id of [0, -1, 9999, '25', null, undefined]) assert.equal(findCharacter(id), undefined);
 });
 
-test('only Pikachu has work choices among the built-ins', (): void => {
-  const names: string[] = POKEMON.filter(hasWorkChoices).map((pokemon: Pokemon): string => pokemon.name);
-  assert.deepEqual(names, ['Pikachu']);
-});
-
 function values(character: Character): string[] {
-  return workChoices(character).map((choice: WorkChoice): string => choice.value);
+  return animationChoices(character).map((choice: AnimationChoice): string => choice.value);
 }
 
-test('Pikachu offers Walk, Shock and Tumble, stored as walk, shock and tumbleback', (): void => {
-  assert.deepEqual(workChoices(findCharacter(25)!), [
-    { value: 'walk', label: 'Walk' }, { value: 'shock', label: 'Shock' }, { value: 'tumbleback', label: 'Tumble' }
+test('a sprite with the three base sheets offers Idle, Sleep and Walk', (): void => {
+  assert.deepEqual(animationChoices(findCharacter(1)!), [
+    { value: 'idle', label: 'Idle' }, { value: 'sleep', label: 'Sleep' }, { value: 'walk', label: 'Walk' }
+  ]);
+});
+
+test('Pikachu also offers Shock and Tumble, stored as shock and tumbleback', (): void => {
+  assert.deepEqual(animationChoices(findCharacter(25)!), [
+    { value: 'idle', label: 'Idle' }, { value: 'shock', label: 'Shock' }, { value: 'sleep', label: 'Sleep' },
+    { value: 'tumbleback', label: 'Tumble' }, { value: 'walk', label: 'Walk' }
   ]);
 });
 
 test('Tumble needs both sheets, Shock needs only its own', (): void => {
   const pikachu: Character = findCharacter(25)!;
-  for (const [name, expected] of [['shock', ['walk', 'tumbleback']], ['tumble', ['walk', 'shock']], ['tumbleback', ['walk', 'shock']]] as const) {
+  for (const [name, expected] of [
+    ['shock', ['idle', 'sleep', 'tumbleback', 'walk']], ['tumble', ['idle', 'shock', 'sleep', 'walk']], ['tumbleback', ['idle', 'shock', 'sleep', 'walk']]
+  ] as const) {
     const animations: Character['animations'] = { ...pikachu.animations };
     delete animations[name];
     assert.deepEqual(values({ ...pikachu, animations }), expected, name);
   }
 });
 
-test('a sprite with only the three base sheets has no work choices', (): void => {
-  const bulbasaur: Character = findCharacter(1)!;
-  assert.deepEqual(values(bulbasaur), ['walk']);
-  assert.equal(hasWorkChoices(bulbasaur), false);
-});
-
-test('extra animations follow Walk in label order and show their own label', (): void => {
+test('extra animations are listed by label and show their own label', (): void => {
   const bulbasaur: Character = findCharacter(1)!;
   const sheet: SpriteAnimation = bulbasaur.animations.walk;
   const animations: Character['animations'] = {
-    ...bulbasaur.animations, swing: sheet, attack: { ...sheet, label: 'Attack' }, 'big jump': { ...sheet, label: 'Big jump' }, idle: bulbasaur.animations.idle
+    ...bulbasaur.animations, swing: sheet, attack: { ...sheet, label: 'Attack' }, 'big jump': { ...sheet, label: 'Big jump' }
   };
-  const choices: WorkChoice[] = workChoices({ ...bulbasaur, animations });
-  assert.deepEqual(choices, [
-    { value: 'walk', label: 'Walk' }, { value: 'attack', label: 'Attack' }, { value: 'big jump', label: 'Big jump' }, { value: 'swing', label: 'Swing' }
+  assert.deepEqual(animationChoices({ ...bulbasaur, animations }), [
+    { value: 'attack', label: 'Attack' }, { value: 'big jump', label: 'Big jump' }, { value: 'idle', label: 'Idle' },
+    { value: 'sleep', label: 'Sleep' }, { value: 'swing', label: 'Swing' }, { value: 'walk', label: 'Walk' }
   ]);
-  assert.equal(hasWorkChoices({ ...bulbasaur, animations }), true);
 });
 
-test('a saved work value the sprite no longer has falls back to Shock, else Walk', (): void => {
-  const withShock: WorkChoice[] = workChoices(findCharacter(25)!);
-  assert.equal(resolveWork(withShock, 'tumbleback'), 'tumbleback');
-  assert.equal(resolveWork(withShock, 'attack'), 'shock');
-  const walkOnly: WorkChoice[] = workChoices(findCharacter(1)!);
-  assert.equal(resolveWork(walkOnly, 'shock'), 'walk');
-  assert.equal(resolveWork(walkOnly, 'tumbleback'), 'walk');
-});
-
-test('idle and done choices are the animations that stay in place', (): void => {
+test('sheetFor gives the sheet a choice plays first', (): void => {
   const pikachu: Character = findCharacter(25)!;
-  assert.deepEqual(restChoices(pikachu).map((choice: WorkChoice): string => choice.value), ['idle', 'sleep']);
-  const bulbasaur: Character = findCharacter(1)!;
-  const sheet: SpriteAnimation = bulbasaur.animations.walk;
-  const animations: Character['animations'] = { ...bulbasaur.animations, swing: sheet, attack: { ...sheet, label: 'Attack' } };
-  assert.deepEqual(restChoices({ ...bulbasaur, animations }), [
-    { value: 'attack', label: 'Attack' }, { value: 'idle', label: 'Idle' }, { value: 'sleep', label: 'Sleep' }, { value: 'swing', label: 'Swing' }
-  ]);
-});
-
-test('resolveRest keeps a known value and otherwise gives the fallback', (): void => {
-  const choices: WorkChoice[] = restChoices(findCharacter(25)!);
-  assert.equal(resolveRest(choices, 'sleep', 'idle'), 'sleep');
-  assert.equal(resolveRest(choices, 'hop', 'idle'), 'idle');
+  assert.equal(sheetFor(pikachu, 'walk'), pikachu.animations.walk);
+  assert.equal(sheetFor(pikachu, 'tumbleback'), pikachu.animations.tumble, 'Tumble starts with the Tumble sheet');
+  assert.throws((): unknown => sheetFor(findCharacter(1)!, 'shock'), /has no shock animation/);
 });

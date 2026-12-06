@@ -11,7 +11,7 @@
       <div class="heading"><h1>Poké crew</h1><div class="heading-actions"><button id="usage-help" type="button" popovertarget="usage-tooltip" aria-label="How to use" title="How to use">?</button><button id="refresh" type="button" aria-label="Refresh" title="Refresh agents and permitted audio capture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8M21 3v5h-5" /></svg></button></div></div>
       <div id="usage-tooltip" popover="auto" aria-labelledby="usage-title">
         <h2 id="usage-title">How to use</h2>
-        <p>Click a Pokémon to focus its agent.<br />Click its Poké Ball for Work and Pokémon options.</p>
+        <p>Click a Pokémon to focus its agent.<br />Click its Poké Ball for Animations and Pokémon options.</p>
         <p>Shows live terminal agents on this Orca host and its reachable SSH hosts, not structured chats or paired servers. Refresh after an agent exits.</p>
       </div>
     </header>
@@ -35,11 +35,21 @@
       <div id="battle-menu">
         <p id="battle-prompt"></p>
         <div class="battle-actions">
-          <button id="battle-fight" type="button">Work</button>
+          <button id="battle-fight" type="button" title="Change animations">Animations</button>
           <button id="battle-pokemon" type="button">Pokémon</button>
         </div>
       </div>
-      <div id="battle-work" hidden><label id="battle-work-label">Work animation</label><div id="battle-work-control"></div></div>
+      <div id="battle-animations" hidden>
+        <p id="battle-animations-label">Animations</p>
+        <div id="anim-preview">
+          <span id="anim-stage" aria-hidden="true"><span id="anim-sprite" class="sprite"></span></span>
+          <span id="anim-caption" role="status" aria-live="polite" aria-atomic="true"></span>
+        </div>
+        <div id="anim-states" class="battle-actions" role="group" aria-labelledby="battle-animations-label"></div>
+        <input id="anim-search" type="search" role="combobox" aria-label="Search animations" aria-autocomplete="list" aria-expanded="true" aria-controls="anim-list" placeholder="Search animations…" autocomplete="off" />
+        <div id="anim-list" role="listbox" aria-label="Animations"></div>
+        <p id="anim-empty" role="status" hidden>No animation found.</p>
+      </div>
       <div id="battle-species" hidden>
       <input id="species-search" type="search" role="combobox" aria-label="Search Pokémon" aria-autocomplete="list" aria-expanded="true" aria-controls="species-results" placeholder="Search Pokémon…" autocomplete="off" />
       <div id="species-results" role="listbox" aria-label="Pokémon species"></div>
@@ -88,8 +98,8 @@
             <li>One <strong>.zip</strong> of one sprite folder. Loose files are not accepted.</li>
             <li>With <strong>pack.json</strong> and PNG sheets: your own art with walk, idle and sleep, and any extra animations.</li>
             <li>Or <strong>AnimData.xml</strong> and <code>*-Anim.png</code>: a PMD SpriteCollab folder.</li>
-            <li>Extra animations in the zip can be imported all at once or chosen one by one. Chosen ones appear in the Poké Ball's Work menu.</li>
-            <li>The sliders icon sets the speed and the idle and done animations of that sprite.</li>
+            <li>Extra animations in the zip can be imported all at once or chosen one by one. Chosen ones appear in the Poké Ball's Animations list.</li>
+            <li>The sliders icon sets the speed and the default animation of each state for that sprite.</li>
             <li>PNG only: up to 256 KB per sheet and 1 MB per sprite.</li>
             <li><strong>Frames</strong> are the pictures in one animation: "walk 4" is a 4-picture walk cycle.</li>
             <li>Saved on this computer only. Full guide: docs/SPRITES.md in the plugin repository.</li>
@@ -142,7 +152,9 @@
           </div>
           <fieldset id="customize-fields">
             <label>Speed <select id="customize-speed"></select></label>
-            <label>Idle animation <select id="customize-idle"></select></label>
+            <label>Work animation <select id="customize-work"></select></label>
+            <label>Blocked animation <select id="customize-blocked"></select></label>
+            <label>Waiting animation <select id="customize-waiting"></select></label>
             <label>Done animation <select id="customize-done"></select></label>
           </fieldset>
         </section>
