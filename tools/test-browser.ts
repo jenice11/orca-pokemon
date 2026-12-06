@@ -43,6 +43,7 @@ const scenarios: Scenario[] = [
   { module: 'sprite-import-browser', method: 'verifyPackExtras' },
   { module: 'sprite-import-browser', method: 'verifyChoose' },
   { module: 'sprite-import-browser', method: 'verifyChooseLimit' },
+  { module: 'sprite-import-browser', method: 'verifyPopupWidth' },
   { module: 'sprite-import-browser', method: 'prepareCustomize', reloadMethod: 'verifyCustomizeReload' },
   { module: 'sprite-import-browser', method: 'prepareSlowLoad', query: '?slow-sprite-load', reloadMethod: 'verifySlowLoad' },
   { module: 'audio-browser', method: 'run' },
@@ -53,12 +54,12 @@ const scenarios: Scenario[] = [
   { module: 'autostart-browser', method: 'failedRead', query: '?fail-auto-read' }
 ];
 const cases: BrowserCase[] = scenarios.flatMap((scenario: Scenario): BrowserCase[] =>
-  [260, 320, 480].flatMap((width: number): BrowserCase[] =>
+  [260, 320, 480, 720].flatMap((width: number): BrowserCase[] =>
     (scenario.module === 'browser' ? ['no-preference', 'reduce'] as const : ['no-preference'] as const)
       .map((reducedMotion: 'no-preference' | 'reduce'): BrowserCase => ({
         ...scenario, width, height: 760, textScale: 1, reducedMotion
       }))));
-for (const width of [260, 320, 480]) {
+for (const width of [260, 320, 480, 720]) {
   for (const height of [320, 400]) {
     for (const textScale of [1, 2]) {
       cases.push({ module: 'layout-browser', method: 'run', width, height, textScale, reducedMotion: 'no-preference' });

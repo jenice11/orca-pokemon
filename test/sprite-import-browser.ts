@@ -795,6 +795,49 @@ export async function verifyToastGone(): Promise<string> {
   return 'the toast close button works with the menu closed';
 }
 
+function near(actual: number, expected: number): boolean { return Math.abs(actual - expected) <= 1; }
+function columns(selector: string): number { return getComputedStyle(document.querySelector(selector)!).gridTemplateColumns.split(' ').length; }
+
+function insidePopup(): boolean {
+  const box: DOMRect = popup().getBoundingClientRect();
+  return Array.from(popup().querySelectorAll<HTMLElement>('button, input, select')).every((control: HTMLElement): boolean => {
+    const rect: DOMRect = control.getBoundingClientRect();
+    return rect.width === 0 || control.closest('#sprites-toast') !== null || (rect.left >= box.left - 1 && rect.right <= box.right + 1);
+  });
+}
+
+// Popups follow the panel width: about 90 % of it, never below the old fixed width, and wide popups use more columns.
+export async function verifyPopupWidth(): Promise<string> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  await openSprites();
+  await importFiles([new File(['{'], 'pack.json')], /pack\.json: not valid JSON/);
+  const expected: number = Math.max(Math.min(320, innerWidth - 24), innerWidth * 0.9);
+  const box: DOMRect = popup().getBoundingClientRect();
+  check(near(box.width, expected), `The Sprites menu must be ${expected} px wide at a ${innerWidth} px panel, got ${box.width}.`);
+  const toastBox: DOMRect = toast().getBoundingClientRect();
+  check(near(toastBox.width, expected) && near(toastBox.right, box.right), 'The toast must have the width and right edge of the Sprites menu.');
+  await sendFiles(await extraFiles());
+  await until((): boolean => pageShown('sprites-prompt'));
+  const wide: boolean = popup().clientWidth - 24 >= 480;
+  check(columns('.prompt-actions') === (wide ? 3 : 1), `The prompt buttons must use ${wide ? 3 : 1} column(s).`);
+  button('import-choose').click();
+  check(columns('#choose-list') === (wide ? 2 : 1), `The choose list must use ${wide ? 2 : 1} column(s).`);
+  check(popup().scrollWidth <= popup().clientWidth && insidePopup(), 'The Sprites menu must not overflow sideways.');
+  await closeSprites();
+  const credits: HTMLElement = document.getElementById('credits-popup')!;
+  credits.showPopover();
+  check(near(credits.getBoundingClientRect().width, expected), 'The credits popup must have the same width as the Sprites menu.');
+  credits.hidePopover();
+  openPicker();
+  button('battle-fight').click();
+  const panel: HTMLElement = document.getElementById('species-panel')!;
+  const ball: number = Math.min(innerWidth - 16, Math.max(240, innerWidth * 0.9));
+  check(near(panel.getBoundingClientRect().width, ball), `The Poké Ball menu must be ${ball} px wide, got ${panel.getBoundingClientRect().width}.`);
+  const wideBall: boolean = panel.clientWidth - 20 >= 440;
+  check(columns('#anim-states') === (wideBall ? 4 : 2), `The state buttons must use ${wideBall ? 4 : 2} column(s).`);
+  return `popups are ${Math.round(box.width)} px and ${Math.round(ball)} px wide at a ${innerWidth} px panel`;
+}
+
 function bytesOf(file: File): Promise<Uint8Array<ArrayBuffer>> {
   return file.arrayBuffer().then((buffer: ArrayBuffer): Uint8Array<ArrayBuffer> => new Uint8Array(buffer));
 }

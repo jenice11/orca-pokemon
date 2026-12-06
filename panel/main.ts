@@ -211,7 +211,7 @@ function positionBattleMenu(): void {
   if (!companion) return;
   const bounds: DOMRect = list.parentElement!.getBoundingClientRect();
   const anchor: DOMRect = companion.select.getBoundingClientRect();
-  speciesPanel.style.width = `${Math.max(0, Math.min(240, bounds.width - 16))}px`;
+  speciesPanel.style.width = `${Math.max(0, Math.min(bounds.width - 16, Math.max(240, bounds.width * 0.9)))}px`;
   speciesPanel.style.maxHeight = `${Math.max(0, bounds.height - 16)}px`;
   speciesPanel.style.left = `${Math.max(bounds.left + 8, Math.min(anchor.left, bounds.right - speciesPanel.offsetWidth - 8))}px`;
   const height: number = speciesPanel.offsetHeight;
