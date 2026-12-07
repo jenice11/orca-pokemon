@@ -5,7 +5,8 @@ import { decodeSheet, inspectSprites, type ImportResult } from '../panel/user-sp
 import { realZip } from './real-zip.ts';
 import { makeZip, type FixtureEntry } from './zip-fixture.ts';
 
-declare const fixture: { calls: { method?: string; params?: { key: string; value?: unknown } }[] };
+declare const fixture: { calls: { method?: string; params?: { key: string; value?: unknown } }[]; agents: { agent: string }[] };
+declare const orca: { host: { call(method: string, params: unknown): Promise<unknown> } };
 
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -199,7 +200,12 @@ export async function run(): Promise<string[]> {
   check(row(idA).querySelector('input') === null && shownName(idA) === 'Renamed Mon' && rowId()[0] === idA, 'Rename must trim, re-sort and go back to plain text.');
   await closeSprites();
 
-  await pickInPicker('Renamed');
+  openPicker();
+  const pickerOptions: HTMLElement[] = Array.from(document.querySelectorAll<HTMLElement>('#species-results [role="option"]'));
+  check(pickerOptions.length > 0 && pickerOptions.every((option: HTMLElement): boolean => option.querySelector('.sprite-thumb-box[aria-hidden="true"]') !== null), 'Every picker option must show a hidden thumbnail.');
+  const importedOption: HTMLElement | undefined = pickerOptions.find((option: HTMLElement): boolean => option.textContent!.startsWith('Renamed Mon'));
+  check(importedOption?.querySelector<HTMLElement>('.sprite-thumb')!.style.backgroundImage.includes('blob:') === true, 'An imported sprite must show its own sheet in the picker.');
+  await pickFromOpenPicker('Renamed');
   await until((): boolean => fixture.calls.some((call): boolean => call.method === 'storage.set' && call.params?.value === idA));
   await until((): boolean => spriteImage().includes('blob:'));
   check(cardTitle() === 'Change Pokémon: Renamed Mon', 'The card must show the imported character.');
@@ -836,6 +842,69 @@ export async function verifyPopupWidth(): Promise<string> {
   const wideBall: boolean = panel.clientWidth - 20 >= 440;
   check(columns('#anim-states') === (wideBall ? 4 : 2), `The state buttons must use ${wideBall ? 4 : 2} column(s).`);
   return `popups are ${Math.round(box.width)} px and ${Math.round(ball)} px wide at a ${innerWidth} px panel`;
+}
+
+function claudeCards(): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>('.agent-card')).filter((card: HTMLElement): boolean =>
+    card.querySelector('.agent-icon')!.getAttribute('aria-label')!.trim().toLowerCase().startsWith('claude'));
+}
+function pickerTitle(card: HTMLElement): string { return card.querySelector<HTMLElement>('.species-picker')!.title; }
+function openPickerOf(card: HTMLElement): void {
+  card.querySelector<HTMLButtonElement>('.species-picker')!.click();
+  if (!document.getElementById('battle-menu')!.hidden) button('battle-pokemon').click();
+}
+function pickerRows(): HTMLElement[] { return Array.from(document.querySelectorAll<HTMLElement>('#species-results .species-row')); }
+function rowName(pickerRow: HTMLElement): string { return pickerRow.querySelector('[role="option"]')!.textContent!.replace(' ✓', ''); }
+function rowPin(name: string): HTMLButtonElement { return pickerRows().find((pickerRow: HTMLElement): boolean => rowName(pickerRow) === name)!.querySelector<HTMLButtonElement>('.species-pin')!; }
+async function storedDefaults(): Promise<Record<string, unknown>> {
+  return ((await orca.host.call('storage.get', { key: 'sprites.agent-defaults' })) as { value: Record<string, unknown> | null }).value ?? {};
+}
+
+// A pin in the picker makes a sprite the default for every agent of that kind; a saved choice still wins.
+export async function verifyAgentDefault(): Promise<string> {
+  await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
+  fixture.agents[1].agent = ' CLAUDE ';
+  window.dispatchEvent(new Event('focus'));
+  await until((): boolean => claudeCards().length === 2);
+  const [first, second]: HTMLElement[] = claudeCards();
+  const firstBefore: string = pickerTitle(first);
+  openPickerOf(first);
+  const pins: HTMLButtonElement[] = Array.from(document.querySelectorAll<HTMLButtonElement>('#species-results .species-pin'));
+  check(pins.length === pickerRows().length && pins.every((pin: HTMLButtonElement): boolean => pin.getAttribute('aria-pressed') === 'false' && pin.title.endsWith('agents') && pin.title.startsWith('Use ')), 'Every picker row must have an unpressed pin that names the agent kind.');
+  const target: string = rowName(pickerRows().find((pickerRow: HTMLElement): boolean => `Change Pokémon: ${rowName(pickerRow)}` !== firstBefore && `Change Pokémon: ${rowName(pickerRow)}` !== pickerTitle(second))!);
+  rowPin(target).click();
+  await until((): boolean => pickerTitle(first) === `Change Pokémon: ${target}` && pickerTitle(second) === `Change Pokémon: ${target}`);
+  check(Object.keys(await storedDefaults()).join() === 'claude', 'The default must be stored under the cleaned agent name, so " CLAUDE " and "Claude" share it.');
+  await until((): boolean => rowPin(target).getAttribute('aria-pressed') === 'true');
+  check(document.getElementById('species-panel')!.matches(':popover-open'), 'Pinning must keep the picker open.');
+  check(Array.from(document.querySelectorAll<HTMLElement>('#species-results [aria-pressed="true"]')).length === 1, 'Only the pinned row may look pressed.');
+
+  openPickerOf(second);
+  const own: string = rowName(pickerRows().find((pickerRow: HTMLElement): boolean => rowName(pickerRow) !== target)!);
+  (pickerRows().find((pickerRow: HTMLElement): boolean => rowName(pickerRow) === own)!.querySelector('[role="option"]') as HTMLButtonElement).click();
+  await until((): boolean => pickerTitle(second) === `Change Pokémon: ${own}`);
+
+  openPickerOf(first);
+  rowPin(target).click();
+  await until((): boolean => pickerTitle(first) === firstBefore);
+  check(Object.keys(await storedDefaults()).length === 0, 'Pressing the pin again must remove the default.');
+  check(pickerTitle(second) === `Change Pokémon: ${own}`, 'An agent with a saved choice must keep it.');
+
+  const search: HTMLInputElement = document.getElementById('species-search') as HTMLInputElement;
+  search.value = target;
+  search.dispatchEvent(new Event('input'));
+  const shiftEnter = (): void => { search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })); };
+  shiftEnter();
+  await until((): boolean => pickerTitle(first) === `Change Pokémon: ${target}`);
+  shiftEnter();
+  await until((): boolean => pickerTitle(first) === firstBefore);
+
+  fixture.agents[2].agent = '';
+  window.dispatchEvent(new Event('focus'));
+  await until((): boolean => document.querySelector('.agent-icon[aria-label=" agent details"]') !== null);
+  openPickerOf(document.querySelector('.agent-icon[aria-label=" agent details"]')!.closest('.agent-card') as HTMLElement);
+  check(pickerRows().length > 0 && document.querySelectorAll('#species-results .species-pin').length === 0, 'An agent without a name must get no pins.');
+  return `${target} pinned for Claude agents, saved choice kept, unpinned`;
 }
 
 function bytesOf(file: File): Promise<Uint8Array<ArrayBuffer>> {

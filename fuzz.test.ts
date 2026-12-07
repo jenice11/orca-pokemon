@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { agentKey, parseAgentDefaults } from './panel/agent-default.ts';
 import { checkSheet, parsePack, readPngSize, MAX_SHEET_SIDE, PACK_ANIMATIONS, type PackAnimation, type PackManifest } from './panel/pack.ts';
 import { compactSettings, parseSettings, SPEEDS, STATES, type SpriteSettings } from './panel/sprite-settings.ts';
 import { openZip, sniffArchive, type SpriteFile } from './panel/zip.ts';
@@ -251,4 +252,13 @@ fuzz('compactSettings and parseSettings keep only valid values and never throw',
   const parsed: Map<string, SpriteSettings> = parseSettings({ a: value, b: randomSettings(random), [pick(random, ['__proto__', 'constructor', 'c'])]: value });
   for (const [id, saved] of parsed) assert.ok(typeof id === 'string' && Object.keys(saved).length > 0, `entry ${id}`);
   parseSettings(value);
+});
+
+fuzz('agentKey is stable and parseAgentDefaults keeps only usable entries', 1500, (random: Random): void => {
+  const name: string = Array.from({ length: int(random, 12) }, (): string => pick(random, ['a', 'Z', '9', ' ', '-', '!', '小', 'é', '\u0000', '😀', '__proto__'])).join('');
+  const key: string = agentKey(name);
+  assert.equal(agentKey(key), key, 'cleaning twice must change nothing');
+  assert.ok(key === key.trim() && !key.includes('  '), `key "${key}" has stray spaces`);
+  const parsed: Map<string, string | number> = parseAgentDefaults(randomSettings(random));
+  for (const [id, sprite] of parsed) assert.ok(id !== '' && (typeof sprite === 'string' || Number.isFinite(sprite)), `entry ${id}`);
 });

@@ -44,6 +44,7 @@ const scenarios: Scenario[] = [
   { module: 'sprite-import-browser', method: 'verifyChoose' },
   { module: 'sprite-import-browser', method: 'verifyChooseLimit' },
   { module: 'sprite-import-browser', method: 'verifyPopupWidth' },
+  { module: 'sprite-import-browser', method: 'verifyAgentDefault' },
   { module: 'sprite-import-browser', method: 'prepareCustomize', reloadMethod: 'verifyCustomizeReload' },
   { module: 'sprite-import-browser', method: 'prepareSlowLoad', query: '?slow-sprite-load', reloadMethod: 'verifySlowLoad' },
   { module: 'audio-browser', method: 'run' },

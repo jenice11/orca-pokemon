@@ -81,7 +81,13 @@ main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding:
 #species-panel:popover-open { display: flex; flex-direction: column; gap: 6px; }
 #species-search { width: 100%; min-height: 28px; box-sizing: border-box; font: inherit; font-size: 12px; padding: 5px; background: var(--orca-secondary, #242730); color: inherit; border: 1px solid var(--orca-border, #363a43); border-radius: 4px; }
 #species-results { min-height: 0; max-height: 180px; overflow-y: auto; }
-#species-results button { display: block; width: 100%; text-align: left; padding: 5px 7px; border: 0; border-radius: 3px; font-size: 12px; }
+#species-results button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 5px 7px; border: 0; border-radius: 3px; font-size: 12px; }
+#species-results .species-row { display: flex; gap: 2px; align-items: stretch; }
+#species-results .species-row [role="option"] { flex: 1 1 0; width: auto; min-width: 0; }
+#species-results .species-pin { flex: none; width: 28px; padding: 0; justify-content: center; color: inherit; opacity: .45; }
+#species-results .species-pin svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#species-results .species-pin:hover, #species-results .species-pin:focus-visible, #species-results .species-pin[aria-pressed="true"] { opacity: 1; }
+#species-results .species-pin[aria-pressed="true"] svg { fill: currentColor; }
 #species-results .active { outline: 1px solid var(--orca-ring, #a6d8ad); outline-offset: -1px; }
 #species-results [aria-selected="true"] { font-weight: bold; }
 #species-results [aria-disabled="true"] { opacity: .55; cursor: wait; }

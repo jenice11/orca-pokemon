@@ -1,6 +1,7 @@
 import { agentState, choiceKey, defaultPokemon, type AgentRow, type Roster } from '../model.ts';
 import { allCharacters, animationChoices, findCharacter, sheetFor, type AnimationChoice, type Character } from './characters.ts';
-import { element } from './dom.ts';
+import { AGENT_DEFAULTS_KEY, agentDefaultId, agentKey, parseAgentDefaults, replaceAgentDefaults } from './agent-default.ts';
+import { createThumb, element } from './dom.ts';
 import { POKEMON, type SpriteAnimation } from './sprites.ts';
 import { notifySprites, setupSpritesMenu } from './sprites-menu.ts';
 import { SETTINGS_KEY, STATES, STATE_LABELS, STATE_OF, compactSettings, defaultAnimation, parseSettings, pickAnimation, replaceSettings, resolveSpeed, type SpriteSettings, type State } from './sprite-settings.ts';
@@ -159,6 +160,29 @@ function closeSpecies(restore: boolean = false): void {
   if (restore && owner && !owner.disposed && !owner.card.closest('[hidden]')) owner.select.focus({ preventScroll: true });
 }
 
+const PIN_ICON: string = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M12 13v8"/></svg>';
+
+function createPin(owner: Companion, pokemon: Character): HTMLButtonElement {
+  const pin: HTMLButtonElement = document.createElement('button');
+  const label: string = `Use ${pokemon.name} for all ${owner.row.agent.trim()} agents`;
+  pin.type = 'button';
+  pin.className = 'species-pin';
+  pin.tabIndex = -1;
+  pin.title = label;
+  pin.setAttribute('aria-label', label);
+  pin.setAttribute('aria-pressed', String(agentDefaultId(owner.row.agent) === pokemon.id));
+  pin.setAttribute('aria-disabled', String(owner.saving));
+  pin.innerHTML = PIN_ICON;
+  pin.addEventListener('click', (): void => { toggleAgentDefault(owner, pokemon); });
+  return pin;
+}
+
+function toggleAgentDefault(owner: Companion, pokemon: Character): void {
+  if (owner.saving || agentKey(owner.row.agent) === '') return;
+  const pinned: boolean = agentDefaultId(owner.row.agent) === pokemon.id;
+  void saveAgentDefault(owner.row.agent, pinned ? undefined : pokemon).catch(showError);
+}
+
 function renderSpecies(): void {
   const owner: Companion | undefined = speciesOwner;
   if (!owner) return;
@@ -167,7 +191,11 @@ function renderSpecies(): void {
   speciesMatches = allCharacters().filter((character: Character): boolean => character.name.toLowerCase().includes(speciesSearch.value.trim().toLowerCase()));
   speciesIndex = Math.max(0, Math.min(speciesIndex, speciesMatches.length - 1));
   speciesResults.replaceChildren();
+  const pinnable: boolean = agentKey(owner.row.agent) !== '';
   speciesMatches.forEach((pokemon: Character, index: number): void => {
+    const row: HTMLDivElement = document.createElement('div');
+    row.className = 'species-row';
+    row.role = 'presentation';
     const option: HTMLButtonElement = document.createElement('button');
     option.type = 'button';
     option.id = `species-option-${pokemon.id}`;
@@ -176,12 +204,14 @@ function renderSpecies(): void {
     option.setAttribute('aria-selected', String(pokemon.id === owner.species.id));
     option.setAttribute('aria-disabled', String(owner.saving));
     option.classList.toggle('active', index === speciesIndex);
-    option.textContent = `${pokemon.name}${pokemon.id === owner.species.id ? ' ✓' : ''}`;
+    option.append(createThumb(pokemon.animations.idle, 24), `${pokemon.name}${pokemon.id === owner.species.id ? ' ✓' : ''}`);
     option.addEventListener('click', (): void => { void saveSpecies(owner, pokemon); });
-    speciesResults.append(option);
+    row.append(option);
+    if (pinnable) row.append(createPin(owner, pokemon));
+    speciesResults.append(row);
   });
   speciesEmpty.hidden = speciesMatches.length !== 0;
-  const active: HTMLElement | null = speciesResults.children[speciesIndex] as HTMLElement | undefined ?? null;
+  const active: HTMLElement | null = speciesResults.children[speciesIndex]?.firstElementChild as HTMLElement | undefined ?? null;
   if (active) {
     speciesSearch.setAttribute('aria-activedescendant', active.id);
     active.scrollIntoView({ block: 'nearest' });
@@ -439,6 +469,22 @@ async function loadSettings(): Promise<void> {
   for (const companion of companions.values()) animateSprite(companion);
 }
 
+async function loadAgentDefaults(): Promise<void> {
+  const stored: { value: unknown } = await orca.host.call('storage.get', { key: AGENT_DEFAULTS_KEY }) as { value: unknown };
+  replaceAgentDefaults(parseAgentDefaults(stored.value));
+}
+
+async function saveAgentDefault(agent: string, character: Character | undefined): Promise<void> {
+  const stored: { value: unknown } = await orca.host.call('storage.get', { key: AGENT_DEFAULTS_KEY }) as { value: unknown };
+  const latest: Map<string, string | number> = parseAgentDefaults(stored.value);
+  if (character) latest.set(agentKey(agent), character.id);
+  else latest.delete(agentKey(agent));
+  await orca.host.call('storage.set', { key: AGENT_DEFAULTS_KEY, value: Object.fromEntries(latest) });
+  replaceAgentDefaults(latest);
+  reloadChoices();
+  refreshPicker();
+}
+
 async function saveSettings(character: Character, settings: SpriteSettings): Promise<void> {
   const stored: { value: unknown } = await orca.host.call('storage.get', { key: SETTINGS_KEY }) as { value: unknown };
   const latest: Map<string, SpriteSettings> = parseSettings(stored.value);
@@ -476,7 +522,9 @@ speciesPanel.addEventListener('keydown', (event: KeyboardEvent): void => {
     buttons[(index + direction + buttons.length) % buttons.length]?.focus({ preventScroll: true });
   } else if (event.key === 'Enter' && event.target === speciesSearch) {
     event.preventDefault();
-    if (speciesOwner && speciesMatches[speciesIndex]) void saveSpecies(speciesOwner, speciesMatches[speciesIndex]);
+    if (!speciesOwner || !speciesMatches[speciesIndex]) return;
+    if (event.shiftKey) toggleAgentDefault(speciesOwner, speciesMatches[speciesIndex]);
+    else void saveSpecies(speciesOwner, speciesMatches[speciesIndex]);
   }
 });
 speciesPanel.addEventListener('pointerover', (event: PointerEvent): void => {
@@ -820,6 +868,11 @@ function updateMotion(): void {
   audioVisualizer?.setMotionPaused(paused);
 }
 
+// A saved choice wins, then the default of the agent's kind, then a stable pick from the agent id.
+function startingSpecies(row: AgentRow): Character {
+  return findCharacter(agentDefaultId(row.agent)) ?? POKEMON[defaultPokemon(row.id, POKEMON.length)];
+}
+
 async function loadChoice(companion: Companion): Promise<void> {
   const revision: number = ++companion.choiceRevision;
   try {
@@ -834,7 +887,7 @@ async function loadChoice(companion: Companion): Promise<void> {
     ]) as { value: unknown }[];
     if (companion.disposed || revision !== companion.choiceRevision || companion.saving) return;
     const species: Character | undefined = findCharacter(result.value);
-    companion.species = species ?? POKEMON[defaultPokemon(companion.row.id, POKEMON.length)];
+    companion.species = species ?? startingSpecies(companion.row);
     companion.overrides = {};
     STATES.forEach((state: State, index: number): void => {
       const saved: unknown = own[index].value;
@@ -861,7 +914,7 @@ function createCompanion(row: AgentRow, storageKey: string): Companion {
   // This is constant markup. Agent names and all host data use textContent below.
   card.innerHTML = '<div class="card-top"><button class="drag-grip" type="button" disabled title="Drag to rearrange, or use Arrow Up and Arrow Down">⠿</button><div class="identity"><h2></h2></div><span class="state"><span class="state-label"></span></span></div><div class="sprite-area"><button type="button" class="habitat"><span class="ground" aria-hidden="true"></span><span class="actor" aria-hidden="true"><span class="sprite"></span></span><span class="signal" aria-hidden="true"></span></button><button type="button" class="agent-icon" data-agent="unknown"></button><button type="button" class="species-control species-picker" aria-haspopup="dialog" aria-expanded="false" aria-controls="species-panel" title="Change Pokémon"><span class="pokeball" aria-hidden="true"></span></button></div>';
   const select: HTMLButtonElement = card.querySelector('.species-picker')!;
-  const species: Character = POKEMON[defaultPokemon(row.id, POKEMON.length)];
+  const species: Character = startingSpecies(row);
   const dialogue: HTMLParagraphElement = document.createElement('p');
   dialogue.className = 'companion-dialogue';
   dialogue.setAttribute('role', 'status');
@@ -1260,6 +1313,7 @@ async function start(): Promise<void> {
     }
     audioVisualizer?.preferenceChanged(event.key);
     if (event.key === SETTINGS_KEY) void loadSettings().catch(showError);
+    if (event.key === AGENT_DEFAULTS_KEY) void loadAgentDefaults().then(reloadChoices).catch(showError);
     for (const companion of companions.values()) {
       if ((companion.storageKey === event.key || STATES.some((state: State): boolean => `${companion.storageKey}.${state}` === event.key)) && !companion.saving) void loadChoice(companion);
     }
@@ -1275,6 +1329,7 @@ async function start(): Promise<void> {
     notifySprites(`Imported sprites could not be loaded: ${error instanceof Error ? error.message : String(error)}`, true);
   });
   await loadSettings().catch(showError);
+  await loadAgentDefaults().catch(showError);
   // A refresh from pageshow or focus may have made cards before the imported sprites were loaded.
   reloadChoices();
   await loadManualOrder();
