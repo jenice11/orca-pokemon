@@ -205,12 +205,19 @@ export async function run(): Promise<string[]> {
   check(pickerOptions.length > 0 && pickerOptions.every((option: HTMLElement): boolean => option.querySelector('.sprite-thumb-box[aria-hidden="true"]') !== null), 'Every picker option must show a hidden thumbnail.');
   const importedOption: HTMLElement | undefined = pickerOptions.find((option: HTMLElement): boolean => option.textContent!.startsWith('Renamed Mon'));
   check(importedOption?.querySelector<HTMLElement>('.sprite-thumb')!.style.backgroundImage.includes('blob:') === true, 'An imported sprite must show its own sheet in the picker.');
+  await untilCentred(pickerOptions.map((option: HTMLElement): HTMLElement => option.querySelector<HTMLElement>('.sprite-thumb-box')!));
+  const pinSearch: HTMLInputElement = document.getElementById('species-search') as HTMLInputElement;
+  pinSearch.value = 'Renamed';
+  pinSearch.dispatchEvent(new Event('input'));
+  (document.querySelector('#species-results .species-pin') as HTMLButtonElement).click();
+  await untilDefaults((defaults: Record<string, unknown>): boolean => Object.values(defaults).includes(idA));
   await pickFromOpenPicker('Renamed');
   await until((): boolean => fixture.calls.some((call): boolean => call.method === 'storage.set' && call.params?.value === idA));
   await until((): boolean => spriteImage().includes('blob:'));
   check(cardTitle() === 'Change Pokémon: Renamed Mon', 'The card must show the imported character.');
 
   await openSprites();
+  await untilCentred(rows().map((item: HTMLElement): HTMLElement => item.querySelector<HTMLElement>('.sprite-thumb-box')!));
   const remove: HTMLButtonElement = rowButton(idA, 'Delete');
   remove.focus();
   remove.click();
@@ -225,10 +232,12 @@ export async function run(): Promise<string[]> {
   check(document.activeElement === button('sprites-import'), 'Focus must move to a control that still exists.');
   await until((): boolean => !spriteImage().includes('blob:') && cardTitle() !== 'Change Pokémon: Renamed Mon');
   check(/^Change Pokémon: /.test(cardTitle()), 'The card must fall back to a default Pokémon.');
+  check(Object.keys(await storedDefaults()).length === 0, 'Deleting a sprite must clear the pins that name it.');
 
   await importFiles(files, /^Imported Test Mon\.$/);
   await until((): boolean => cardTitle() === 'Change Pokémon: Test Mon' && spriteImage().includes('blob:'));
   check(rowId().includes(idA), 'Importing the same files again must restore the same id.');
+  check(Object.keys(await storedDefaults()).length === 0, 'Importing a deleted sprite again must not bring its pin back.');
 
   const input: HTMLInputElement = editName(idB);
   input.value = 'Kept Name';
@@ -856,6 +865,56 @@ function openPickerOf(card: HTMLElement): void {
 function pickerRows(): HTMLElement[] { return Array.from(document.querySelectorAll<HTMLElement>('#species-results .species-row')); }
 function rowName(pickerRow: HTMLElement): string { return pickerRow.querySelector('[role="option"]')!.textContent!.replace(' ✓', ''); }
 function rowPin(name: string): HTMLButtonElement { return pickerRows().find((pickerRow: HTMLElement): boolean => rowName(pickerRow) === name)!.querySelector<HTMLButtonElement>('.species-pin')!; }
+async function untilDefaults(condition: (defaults: Record<string, unknown>) => boolean): Promise<void> {
+  for (let frame: number = 0; frame < 120; frame++) {
+    if (condition(await storedDefaults())) return;
+    await new Promise<number>(requestAnimationFrame);
+  }
+  throw new Error('The stored agent defaults did not reach the expected value.');
+}
+
+// How far the opaque pixels of a thumbnail are from the middle of its box, in px. Paints the thumbnail by its own CSS onto a canvas.
+async function artOffset(box: HTMLElement): Promise<number> {
+  const thumb: HTMLElement = box.querySelector<HTMLElement>('.sprite-thumb')!;
+  const image: HTMLImageElement = new Image();
+  image.src = thumb.style.backgroundImage.slice(5, -2);
+  await image.decode();
+  const size: number = box.offsetWidth;
+  const [width, height]: number[] = [thumb.offsetWidth, thumb.offsetHeight];
+  const [left, top]: number[] = [(size - width) / 2, (size - height) / 2];
+  const [shiftX, shiftY]: number[] = thumb.style.backgroundPosition.split(' ').map(parseFloat);
+  const zoom: number = parseFloat(thumb.style.backgroundSize) / image.naturalWidth;
+  const canvas: HTMLCanvasElement = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const context: CanvasRenderingContext2D = canvas.getContext('2d')!;
+  context.imageSmoothingEnabled = false;
+  context.beginPath();
+  context.rect(left, top, width, height);
+  context.clip();
+  context.drawImage(image, left + shiftX, top + shiftY, image.naturalWidth * zoom, image.naturalHeight * zoom);
+  const { data }: ImageData = context.getImageData(0, 0, size, size);
+  const bounds = { left: size, top: size, right: 0, bottom: 0 };
+  for (let index: number = 0; index < size * size; index++) {
+    if (data[index * 4 + 3] === 0) continue;
+    const [x, y]: number[] = [index % size, Math.floor(index / size)];
+    bounds.left = Math.min(bounds.left, x); bounds.right = Math.max(bounds.right, x + 1);
+    bounds.top = Math.min(bounds.top, y); bounds.bottom = Math.max(bounds.bottom, y + 1);
+  }
+  return Math.max(Math.abs(bounds.left + bounds.right - size), Math.abs(bounds.top + bounds.bottom - size)) / 2;
+}
+
+// Thumbnails are cropped once the sheet is measured, so give them a moment.
+async function untilCentred(boxes: HTMLElement[]): Promise<void> {
+  check(boxes.length > 0, 'There must be thumbnails to check.');
+  let worst: number = 0;
+  for (let frame: number = 0; frame < 120; frame++) {
+    worst = Math.max(...await Promise.all(boxes.map(artOffset)));
+    if (worst <= 1) return;
+    await new Promise<number>(requestAnimationFrame);
+  }
+  throw new Error(`A sprite thumbnail is ${worst}px off the middle of its box.`);
+}
+
 async function storedDefaults(): Promise<Record<string, unknown>> {
   return ((await orca.host.call('storage.get', { key: 'sprites.agent-defaults' })) as { value: Record<string, unknown> | null }).value ?? {};
 }

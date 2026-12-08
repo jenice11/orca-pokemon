@@ -14,6 +14,8 @@ export interface SpritesMenuHost {
   refreshPicker(): void;
   // Saves the sprite's settings (an empty object resets them) and redraws the companions that use it.
   saveSettings(character: Character, settings: SpriteSettings): Promise<void>;
+  // Removes the per-agent-kind defaults that name a deleted sprite.
+  clearAgentDefaults(character: Character): Promise<void>;
 }
 
 const spritesPopup: HTMLElement = element('sprites-popup');
@@ -463,6 +465,7 @@ async function renameSprite(character: Character, requested: string): Promise<vo
 async function deleteSprite(character: Character): Promise<void> {
   try {
     await deletePack(character);
+    await host.clearAgentDefaults(character);
     host.reloadChoices();
     host.refreshPicker();
     renderSprites();

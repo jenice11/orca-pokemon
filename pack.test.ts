@@ -114,6 +114,7 @@ test('opaqueBounds covers every frame of the chosen row only', (): void => {
   paint(7, 6);
   paint(0, 0);
   assert.deepEqual(opaqueBounds(rgba, 8, walk, 'walk'), { left: 1, top: 1, right: 4, bottom: 3 });
+  assert.deepEqual(opaqueBounds(rgba, 8, walk, 'walk', true), { left: 1, top: 1, right: 2, bottom: 2 });
   assert.throws((): unknown => opaqueBounds(new Uint8ClampedArray(8 * 8 * 4), 8, walk, 'walk'), /walk: row 1 is fully transparent/);
 });
 

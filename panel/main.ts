@@ -1,6 +1,6 @@
 import { agentState, choiceKey, defaultPokemon, type AgentRow, type Roster } from '../model.ts';
 import { allCharacters, animationChoices, findCharacter, sheetFor, type AnimationChoice, type Character } from './characters.ts';
-import { AGENT_DEFAULTS_KEY, agentDefaultId, agentKey, parseAgentDefaults, replaceAgentDefaults } from './agent-default.ts';
+import { AGENT_DEFAULTS_KEY, agentDefaultId, agentKey, dropAgentDefaults, parseAgentDefaults, replaceAgentDefaults } from './agent-default.ts';
 import { createThumb, element } from './dom.ts';
 import { POKEMON, type SpriteAnimation } from './sprites.ts';
 import { notifySprites, setupSpritesMenu } from './sprites-menu.ts';
@@ -160,7 +160,7 @@ function closeSpecies(restore: boolean = false): void {
   if (restore && owner && !owner.disposed && !owner.card.closest('[hidden]')) owner.select.focus({ preventScroll: true });
 }
 
-const PIN_ICON: string = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M12 13v8"/></svg>';
+const STAR_ICON: string = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26"/></svg>';
 
 function createPin(owner: Companion, pokemon: Character): HTMLButtonElement {
   const pin: HTMLButtonElement = document.createElement('button');
@@ -172,7 +172,7 @@ function createPin(owner: Companion, pokemon: Character): HTMLButtonElement {
   pin.setAttribute('aria-label', label);
   pin.setAttribute('aria-pressed', String(agentDefaultId(owner.row.agent) === pokemon.id));
   pin.setAttribute('aria-disabled', String(owner.saving));
-  pin.innerHTML = PIN_ICON;
+  pin.innerHTML = STAR_ICON;
   pin.addEventListener('click', (): void => { toggleAgentDefault(owner, pokemon); });
   return pin;
 }
@@ -485,6 +485,20 @@ async function saveAgentDefault(agent: string, character: Character | undefined)
   refreshPicker();
 }
 
+// A deleted sprite takes its pins with it, so importing it again does not bring them back.
+// A failure shows as the panel error and does not stop the delete from finishing.
+async function clearAgentDefaults(character: Character): Promise<void> {
+  try {
+    const stored: { value: unknown } = await orca.host.call('storage.get', { key: AGENT_DEFAULTS_KEY }) as { value: unknown };
+    const latest: Map<string, string | number> = parseAgentDefaults(stored.value);
+    if (!dropAgentDefaults(latest, character.id)) return;
+    await orca.host.call('storage.set', { key: AGENT_DEFAULTS_KEY, value: Object.fromEntries(latest) });
+    replaceAgentDefaults(latest);
+  } catch (error: unknown) {
+    showError(error);
+  }
+}
+
 async function saveSettings(character: Character, settings: SpriteSettings): Promise<void> {
   const stored: { value: unknown } = await orca.host.call('storage.get', { key: SETTINGS_KEY }) as { value: unknown };
   const latest: Map<string, SpriteSettings> = parseSettings(stored.value);
@@ -496,7 +510,7 @@ async function saveSettings(character: Character, settings: SpriteSettings): Pro
   refreshCompanions(character);
 }
 
-setupSpritesMenu({ reloadChoices, refreshCompanions, refreshPicker, saveSettings });
+setupSpritesMenu({ reloadChoices, refreshCompanions, refreshPicker, saveSettings, clearAgentDefaults });
 
 speciesPanel.addEventListener('keydown', (event: KeyboardEvent): void => {
   if (event.isComposing) return;

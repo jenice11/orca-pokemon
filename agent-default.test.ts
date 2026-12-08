@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { agentDefaultId, agentKey, parseAgentDefaults, replaceAgentDefaults } from './panel/agent-default.ts';
+import { agentDefaultId, agentKey, dropAgentDefaults, parseAgentDefaults, replaceAgentDefaults } from './panel/agent-default.ts';
 
 test('agentKey ignores case, spacing and punctuation and keeps other scripts', (): void => {
   assert.equal(agentKey('Claude'), 'claude');
@@ -32,4 +32,13 @@ test('agentDefaultId finds the default by the cleaned agent name', (): void => {
   assert.equal(agentDefaultId('Codex'), undefined);
   assert.equal(agentDefaultId(''), undefined);
   replaceAgentDefaults(new Map<string, string | number>());
+});
+
+test('dropAgentDefaults removes every default that names the sprite and says whether it removed any', (): void => {
+  const defaults: Map<string, string | number> = new Map<string, string | number>([['claude', 'user:a'], ['codex', 'user:a'], ['amp', 'user:b'], ['cursor', 3]]);
+  assert.equal(dropAgentDefaults(defaults, 'user:a'), true);
+  assert.deepEqual([...defaults], [['amp', 'user:b'], ['cursor', 3]]);
+  assert.equal(dropAgentDefaults(defaults, 'user:a'), false);
+  assert.equal(dropAgentDefaults(defaults, 3), true);
+  assert.deepEqual([...defaults], [['amp', 'user:b']]);
 });

@@ -15,6 +15,13 @@ export function parseAgentDefaults(raw: unknown): Map<string, string | number> {
   return parsed;
 }
 
+// Removes every default that names the sprite. True when it removed any.
+export function dropAgentDefaults(defaults: Map<string, string | number>, id: string | number): boolean {
+  const size: number = defaults.size;
+  for (const [key, value] of defaults) if (value === id) defaults.delete(key);
+  return defaults.size !== size;
+}
+
 let saved: Map<string, string | number> = new Map<string, string | number>();
 
 export function replaceAgentDefaults(next: Map<string, string | number>): void {

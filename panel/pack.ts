@@ -196,10 +196,11 @@ export function checkSheet(file: string, bytes: Uint8Array, manifest: PackManife
 }
 
 // Same rule as tools/bundle-sprites.py: every non-transparent pixel in the animation's row, all frames.
-export function opaqueBounds(rgba: ArrayLike<number>, sheetWidth: number, animation: Pick<PackAnimation, 'width' | 'height' | 'row'>, label: string): Bounds {
+// `firstFrameOnly` looks at the first frame alone, which is what a thumbnail shows.
+export function opaqueBounds(rgba: ArrayLike<number>, sheetWidth: number, animation: Pick<PackAnimation, 'width' | 'height' | 'row'>, label: string, firstFrameOnly: boolean = false): Bounds {
   const bounds: Bounds = { left: animation.width, top: animation.height, right: 0, bottom: 0 };
   for (let y: number = animation.row * animation.height; y < (animation.row + 1) * animation.height; y++) {
-    for (let x: number = 0; x < sheetWidth; x++) {
+    for (let x: number = 0; x < (firstFrameOnly ? animation.width : sheetWidth); x++) {
       if (rgba[(y * sheetWidth + x) * 4 + 3] === 0) continue;
       const frameX: number = x % animation.width;
       const frameY: number = y % animation.height;

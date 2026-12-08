@@ -120,7 +120,7 @@ Importing the same zip with a different choice makes a separate sprite. The same
 ## Managing imports
 
 - **Rename:** press the pencil, type a name, press the check (or Enter). Escape cancels.
-- **Delete:** press the trash button, then the red button once more. Agents that used the sprite go back to their default Pokémon. The choice is remembered, so importing the same zip again brings the sprite back.
+- **Delete:** press the trash button, then the red button once more. Agents that used the sprite go back to their default Pokémon, and any agent-kind default (the star in the picker) that named it is cleared. An agent's own choice is remembered, so importing the same zip again brings the sprite back for that agent.
 - Importing the same content again does nothing. The same name with different content is a separate sprite.
 - **Customize:** press the sliders button to open that sprite's Customize page, and the back arrow to return. A change saves at once and every agent card that shows the sprite updates.
   - **Speed** (0.5×, 0.75×, 1×, 1.5×, 2×) changes how fast the animation frames play. Tumble keeps its 3.6 second trip.

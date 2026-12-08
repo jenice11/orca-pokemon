@@ -84,8 +84,8 @@ main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding:
 #species-results button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 5px 7px; border: 0; border-radius: 3px; font-size: 12px; }
 #species-results .species-row { display: flex; gap: 2px; align-items: stretch; }
 #species-results .species-row [role="option"] { flex: 1 1 0; width: auto; min-width: 0; }
-#species-results .species-pin { flex: none; width: 28px; padding: 0; justify-content: center; color: inherit; opacity: .45; }
-#species-results .species-pin svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#species-results .species-pin { flex: none; width: 28px; padding: 0; justify-content: center; color: inherit; opacity: .7; }
+#species-results .species-pin svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 #species-results .species-pin:hover, #species-results .species-pin:focus-visible, #species-results .species-pin[aria-pressed="true"] { opacity: 1; }
 #species-results .species-pin[aria-pressed="true"] svg { fill: currentColor; }
 #species-results .active { outline: 1px solid var(--orca-ring, #a6d8ad); outline-offset: -1px; }
