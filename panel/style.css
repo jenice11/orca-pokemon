@@ -1,4 +1,4 @@
-:root { color-scheme: light dark; --popup-width: max(min(320px, calc(100vw - 24px)), 90vw); }
+:root { color-scheme: light dark; --popup-width: calc(100vw - 24px); }
 * { box-sizing: border-box; }
 body { margin: 0; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--orca-foreground, #e8e8ed); background: var(--orca-background, #17191e); }
 header { flex-shrink: 0; padding: 8px calc(12px + var(--scrollbar-width, 0px)) 8px 12px; border-bottom: 1px solid var(--orca-border, #363a43); }

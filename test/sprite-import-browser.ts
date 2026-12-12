@@ -826,11 +826,12 @@ export async function verifyPopupWidth(): Promise<string> {
   await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
   await openSprites();
   await importFiles([new File(['{'], 'pack.json')], /pack\.json: not valid JSON/);
-  const expected: number = Math.max(Math.min(320, innerWidth - 24), innerWidth * 0.9);
+  // The popups fill the panel with the same 12 px on both sides, at any panel width.
+  const expected: number = innerWidth - 24;
   const box: DOMRect = popup().getBoundingClientRect();
-  check(near(box.width, expected), `The Sprites menu must be ${expected} px wide at a ${innerWidth} px panel, got ${box.width}.`);
+  check(near(box.width, expected) && near(box.left, 12) && near(innerWidth - box.right, 12), `The Sprites menu must be ${expected} px wide with 12 px on both sides at a ${innerWidth} px panel, got ${box.width} px between ${box.left} and ${innerWidth - box.right}.`);
   const toastBox: DOMRect = toast().getBoundingClientRect();
-  check(near(toastBox.width, expected) && near(toastBox.right, box.right), 'The toast must have the width and right edge of the Sprites menu.');
+  check(near(toastBox.width, expected) && near(toastBox.left, box.left) && near(toastBox.right, box.right), 'The toast must have the width and edges of the Sprites menu.');
   await sendFiles(await extraFiles());
   await until((): boolean => pageShown('sprites-prompt'));
   const wide: boolean = popup().clientWidth - 24 >= 480;
@@ -841,13 +842,16 @@ export async function verifyPopupWidth(): Promise<string> {
   await closeSprites();
   const credits: HTMLElement = document.getElementById('credits-popup')!;
   credits.showPopover();
-  check(near(credits.getBoundingClientRect().width, expected), 'The credits popup must have the same width as the Sprites menu.');
+  check(near(credits.getBoundingClientRect().width, expected) && near(credits.getBoundingClientRect().left, 12), 'The credits popup must have the same width and edges as the Sprites menu.');
   credits.hidePopover();
   openPicker();
   button('battle-fight').click();
   const panel: HTMLElement = document.getElementById('species-panel')!;
-  const ball: number = Math.min(innerWidth - 16, Math.max(240, innerWidth * 0.9));
-  check(near(panel.getBoundingClientRect().width, ball), `The Poké Ball menu must be ${ball} px wide, got ${panel.getBoundingClientRect().width}.`);
+  const list: DOMRect = document.querySelector('main')!.getBoundingClientRect();
+  const ball: number = list.width - 16;
+  const ballBox: DOMRect = panel.getBoundingClientRect();
+  check(near(ballBox.width, ball), `The Poké Ball menu must be ${ball} px wide, got ${ballBox.width}.`);
+  check(near(ballBox.left - list.left, 8) && near(list.right - ballBox.right, 8), `The Poké Ball menu must keep 8 px on both sides at a ${innerWidth} px panel, got ${ballBox.left - list.left} and ${list.right - ballBox.right}.`);
   const wideBall: boolean = panel.clientWidth - 20 >= 440;
   check(columns('#anim-states') === (wideBall ? 4 : 2), `The state buttons must use ${wideBall ? 4 : 2} column(s).`);
   return `popups are ${Math.round(box.width)} px and ${Math.round(ball)} px wide at a ${innerWidth} px panel`;
