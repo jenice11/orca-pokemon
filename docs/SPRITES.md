@@ -1,6 +1,6 @@
 # Importing your own sprites
 
-You can add your own animated characters to Poké crew. Open **Sprites** in the bottom bar, press the upload button (the arrow pointing up) and select **one `.zip` file** that holds one sprite folder. The **i** button next to the title shows a short version of this guide.
+You can add your own animated characters to Poké crew. Open **Sprites** in the bottom bar, press **Import** (the arrow pointing up) and select **one `.zip` file** that holds one sprite folder. The **i** button next to the title shows a short version of this guide.
 
 Imported sprites appear in the picker next to the built-in Pokémon. They are saved on this computer only (browser storage inside the Orca desktop app). They are not synced and not shared.
 
@@ -17,7 +17,7 @@ Loose files are not accepted, so every import works the same way: make a folder,
 | Your folder has | The zip must contain | Result |
 | --- | --- | --- |
 | Your own art | `pack.json` and the PNG sheets it names | A sprite named by `pack.json` |
-| A [PMD SpriteCollab](https://github.com/PMDCollab/SpriteCollab) folder | `AnimData.xml` and the `*-Anim.png` sheets | A sprite named "PMD sprite" (rename it with the pencil) |
+| A [PMD SpriteCollab](https://github.com/PMDCollab/SpriteCollab) folder | `AnimData.xml` and the `*-Anim.png` sheets | A sprite named "PMD sprite" (rename it from the **⋯** menu) |
 
 Put only one of the two data files in a zip.
 
@@ -41,7 +41,7 @@ walk.png  (4 frames, each 32 × 32 px, so the sheet is 128 × 32 px)
 
 If a sheet has several rows, a row is a separate version of the animation (for example a different facing direction). You tell the importer which row to use, and the panel draws that row as it is; it does not flip the picture.
 
-In the list of imported sprites, a line such as **Frames: walk 4 · idle 2 · sleep 2** shows how many frames each animation has: a 4-frame walk cycle, a 2-frame idle and a 2-frame sleep. If these numbers look wrong, the frame size or column count in your data is wrong.
+In the list of imported sprites, hover a sprite's name to see a tooltip such as **Frames: walk 4 · idle 2 · sleep 2**. It shows how many frames each animation has: a 4-frame walk cycle, a 2-frame idle and a 2-frame sleep. If these numbers look wrong, the frame size or column count in your data is wrong.
 
 Use PNG files with a transparent background. The size on screen is fitted automatically from the visible pixels unless you give a `scale`.
 
@@ -111,7 +111,7 @@ If the zip has animations besides Walk, Idle and Sleep, picking it opens a promp
   - The filter box hides rows by name. Ticks stay when rows are hidden.
   - An animation that cannot be used is locked and says why (for example "over 256 KB"). One that would pass the 1 MB limit is locked until you untick another.
   - The total shows what the sprite will use of the 1 MB.
-- **Cancel**, the back arrow or closing the menu stores nothing.
+- The back arrow on the first card, **Cancel** in the animation list, or closing the menu stores nothing. The back arrow in the animation list only goes back one step.
 
 Only the animations you keep are stored. The zip itself, unchosen sheets and `AnimData.xml` are not. The zip is read once so the list can show thumbnails, and that copy is dropped when you leave the page.
 
@@ -119,10 +119,10 @@ Importing the same zip with a different choice makes a separate sprite. The same
 
 ## Managing imports
 
-- **Rename:** press the pencil, type a name, press the check (or Enter). Escape cancels.
-- **Delete:** press the trash button, then the red button once more. Agents that used the sprite go back to their default Pokémon, and any agent-kind default (the star in the picker) that named it is cleared. An agent's own choice is remembered, so importing the same zip again brings the sprite back for that agent.
+- **Rename:** press the **⋯** button of the sprite, choose **Edit name**, type a name, press the check (or Enter). Escape cancels.
+- **Delete:** press the **⋯** button, choose **Delete**, then press it once more when it says **Delete?**. Agents that used the sprite go back to their default Pokémon, and any agent-kind default (the star in the picker) that named it is cleared. An agent's own choice is remembered, so importing the same zip again brings the sprite back for that agent.
 - Importing the same content again does nothing. The same name with different content is a separate sprite.
-- **Customize:** press the sliders button to open that sprite's Customize page, and the back arrow to return. A change saves at once and every agent card that shows the sprite updates.
+- **Customize:** press the **⋯** button and choose **Customize** to open that sprite's Customize page, and the back arrow to return. A change saves at once and every agent card that shows the sprite updates.
   - **Speed** (0.5×, 0.75×, 1×, 1.5×, 2×) changes how fast the animation frames play. Tumble keeps its 3.6 second trip.
   - **Work, Blocked, Waiting and Done animation** are what the sprite plays by default in each agent state. The built-in defaults are Shock (or Walk if the sprite has no Shock), Idle, Idle and Sleep. Any animation of the sprite can be used for any state.
   - The reset arrow returns everything to the defaults.

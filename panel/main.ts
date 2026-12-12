@@ -1244,6 +1244,10 @@ async function start(): Promise<void> {
   let usageHideTimer: ReturnType<typeof setTimeout> | undefined;
   function showUsage(): void {
     clearTimeout(usageHideTimer);
+    // Sits just under the ? button at any text size and keeps 12 px free at the bottom.
+    const box: DOMRect = usageButton.getBoundingClientRect();
+    usageTooltip.style.top = `${box.bottom + 6}px`;
+    usageTooltip.style.maxHeight = `${Math.max(0, innerHeight - box.bottom - 18)}px`;
     usageTooltip.showPopover();
   }
   function hideUsageSoon(): void {

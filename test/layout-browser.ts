@@ -87,7 +87,27 @@ export async function run(): Promise<string[]> {
     const bounds: DOMRect = button.getBoundingClientRect();
     check(bounds.width === 32 && (parseFloat(getComputedStyle(button).fontSize) > 13 ? bounds.height >= 32 : bounds.height === 32), `${selector} header icon must retain its original 32px size, allowing enlarged text to grow vertically.`);
     insideViewport(button);
+    check(parseFloat(getComputedStyle(button).borderTopLeftRadius) >= 16, `${selector} must be round, not a rounded square.`);
   }
+  const usage: HTMLButtonElement = element('#usage-help');
+  const usageCard: HTMLElement = element('#usage-tooltip');
+  const usageIdle: string = getComputedStyle(usage).backgroundColor;
+  usage.click();
+  await frame();
+  const usageBox: DOMRect = usageCard.getBoundingClientRect();
+  const usageButtonBox: DOMRect = usage.getBoundingClientRect();
+  check(usageCard.matches(':popover-open') && usageCard.querySelectorAll('h3').length === 3, 'The ? help must open as a card with three groups.');
+  check(usageCard.innerText.length < 200, `The ? card must stay short, now ${usageCard.innerText.length} characters.`);
+  check(parseFloat(getComputedStyle(usageCard).borderTopLeftRadius) === 16 && usageBox.top >= usageButtonBox.bottom && usageBox.left >= 12 && innerWidth - usageBox.right >= 12 && usageBox.bottom <= innerHeight,
+    'The ? card must share the 16px corner of the other cards, sit below its button and stay inside the panel.');
+  check(getComputedStyle(usage).backgroundColor !== usageIdle, 'The ? button must look pressed while its card is open.');
+  usageCard.hidePopover();
+  for (const node of [view, element<HTMLElement>('#motion')]) {
+    const bounds: DOMRect = node.getBoundingClientRect();
+    check(bounds.width === 28 && bounds.height === 28 && parseFloat(getComputedStyle(node).borderTopLeftRadius) >= 14, 'Toolbar icon buttons must be 28px circles.');
+  }
+  check(parseFloat(getComputedStyle(clear).borderTopLeftRadius) >= clear.getBoundingClientRect().height / 2, 'The clear chip must be a pill.');
+  check(parseFloat(getComputedStyle(popup).borderTopLeftRadius) === 16, 'The filter popup must use the same 16px card corner as the other popups.');
   const toolbarBounds: DOMRect = toolbar.getBoundingClientRect();
   for (const node of [summary, clear, view, element<HTMLElement>('#motion')]) {
     const bounds: DOMRect = node.getBoundingClientRect();
@@ -137,4 +157,31 @@ export async function run(): Promise<string[]> {
   check(document.documentElement.scrollWidth <= innerWidth && document.body.scrollWidth <= innerWidth &&
     main.scrollWidth <= main.clientWidth + 1, 'Page and main must not overflow horizontally.');
   return ['short viewport, enlarged text, one-row toolbar, scrollable roster, accessible stale errors and reachable popup controls'];
+}
+
+// The Poké Ball menu must hold its text at any panel width and text size, in all three pages.
+export async function verifyBallMenu(): Promise<void> {
+  const panel: HTMLElement = element('#species-panel');
+  const fits = (page: string): void => {
+    check(panel.matches(':popover-open'), `${page}: the menu must be open.`);
+    check(panel.scrollWidth <= panel.clientWidth + 1, `${page}: the menu must not scroll sideways (${panel.scrollWidth} > ${panel.clientWidth}).`);
+    for (const node of panel.querySelectorAll<HTMLElement>('button, input')) {
+      if (node.getClientRects().length) check(node.scrollWidth <= node.clientWidth + 1, `${page}: ${node.id || node.className} must hold its text (${node.scrollWidth} > ${node.clientWidth}).`);
+    }
+  };
+  const close = (): void => { panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); };
+  element<HTMLButtonElement>('.species-picker').click();
+  await frame();
+  fits('Menu');
+  element<HTMLButtonElement>('#battle-fight').click();
+  await frame();
+  fits('Animations');
+  close();
+  await frame();
+  element<HTMLButtonElement>('.species-picker').click();
+  await frame();
+  element<HTMLButtonElement>('#battle-pokemon').click();
+  await frame();
+  fits('Pokémon');
+  close();
 }

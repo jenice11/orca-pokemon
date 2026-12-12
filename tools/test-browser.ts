@@ -67,6 +67,11 @@ for (const width of [260, 320, 480, 720]) {
     }
   }
 }
+for (const width of [260, 320, 480]) {
+  for (const textScale of [1, 2]) {
+    cases.push({ module: 'layout-browser', method: 'verifyBallMenu', width, height: 760, textScale, reducedMotion: 'no-preference' });
+  }
+}
 let browser: Browser | undefined;
 try {
   server.listen(0, '127.0.0.1');

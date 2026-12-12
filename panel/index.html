@@ -9,10 +9,13 @@
   <body>
     <header>
       <div class="heading"><h1>Poké crew</h1><div class="heading-actions"><button id="usage-help" type="button" popovertarget="usage-tooltip" aria-label="How to use" title="How to use">?</button><button id="refresh" type="button" aria-label="Refresh" title="Refresh agents and permitted audio capture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8M21 3v5h-5" /></svg></button></div></div>
-      <div id="usage-tooltip" popover="auto" aria-labelledby="usage-title">
-        <h2 id="usage-title">How to use</h2>
-        <p>Click a Pokémon to focus its agent.<br />Click its Poké Ball for Animations and Pokémon options.</p>
-        <p>Shows live terminal agents on this Orca host and its reachable SSH hosts, not structured chats or paired servers. Refresh after an agent exits.</p>
+      <div id="usage-tooltip" popover="auto" role="group" aria-label="How to use">
+        <h3>Pokémon</h3>
+        <p>Click one to go to its agent.</p>
+        <h3>Poké Ball</h3>
+        <p>Click it to change the animation or the Pokémon.</p>
+        <h3>What shows up</h3>
+        <p>Terminal agents only, local or over SSH. Refresh after one exits.</p>
       </div>
     </header>
     <main>
@@ -88,25 +91,26 @@
         <div class="popup-head">
           <div class="popup-title">
             <h2 id="sprites-title">My sprites</h2>
-            <button id="sprites-help-toggle" class="icon-button" type="button" aria-label="About importing sprites" title="About importing sprites" aria-expanded="false" aria-controls="sprites-help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg></button>
+            <button id="sprites-help-toggle" class="icon-button" type="button" aria-label="About importing sprites" title="About importing sprites" aria-expanded="false" aria-controls="sprites-help" popovertarget="sprites-help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg></button>
           </div>
-          <button id="sprites-import" class="icon-button" type="button" aria-label="Import sprites" title="Import sprites: select a .zip of one sprite folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14" /></svg></button>
+          <button id="sprites-import" class="icon-button" type="button" aria-label="Import sprites" title="Import sprites: select a .zip of one sprite folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14" /></svg><span>Import</span></button>
         </div>
-        <div id="sprites-help" hidden>
-          <p><strong>What you can import</strong></p>
+        <div id="sprites-help" popover="auto" role="group" aria-label="About importing sprites">
+          <h3>Import a sprite</h3>
+          <ol>
+            <li>Zip one sprite folder.</li>
+            <li>Press <strong>Import</strong> and pick the zip.</li>
+          </ol>
+          <h3>The folder needs</h3>
           <ul>
-            <li>One <strong>.zip</strong> of one sprite folder. Loose files are not accepted.</li>
-            <li>With <strong>pack.json</strong> and PNG sheets: your own art with walk, idle and sleep, and any extra animations.</li>
-            <li>Or <strong>AnimData.xml</strong> and <code>*-Anim.png</code>: a PMD SpriteCollab folder.</li>
-            <li>Extra animations in the zip can be imported all at once or chosen one by one. Chosen ones appear in the Poké Ball's Animations list.</li>
-            <li>The sliders icon sets the speed and the default animation of each state for that sprite.</li>
-            <li>PNG only: up to 256 KB per sheet and 1 MB per sprite.</li>
-            <li><strong>Frames</strong> are the pictures in one animation: "walk 4" is a 4-picture walk cycle.</li>
-            <li>Saved on this computer only. Full guide: docs/SPRITES.md in the plugin repository.</li>
+            <li><code>pack.json</code> and PNG sheets: your own art.</li>
+            <li><code>AnimData.xml</code> and <code>*-Anim.png</code>: a PMD SpriteCollab folder.</li>
           </ul>
+          <h3>Limits and storage</h3>
+          <p>PNG only: 256 KB a sheet, 1 MB a sprite. Saved on this computer only. Full guide: docs/SPRITES.md in the plugin repository.</p>
         </div>
         <input id="sprites-import-input" type="file" accept=".zip,application/zip,application/x-zip-compressed" multiple hidden />
-        <p id="sprites-empty">No imported sprites yet. Use the upload button, then select a .zip of one sprite folder.</p>
+        <p id="sprites-empty">No imported sprites yet. Use the Import button, then select a .zip of one sprite folder.</p>
         <ul id="sprites-list"></ul>
         </div>
         <section id="sprites-prompt" hidden>
@@ -118,9 +122,8 @@
           </div>
           <p id="prompt-count" class="sprites-note"></p>
           <div class="prompt-actions">
-            <button id="import-everything" type="button" class="primary">Import everything<small>Keeps every usable animation.</small></button>
-            <button id="import-choose" type="button">Choose animations…<small>Pick which ones to keep.</small></button>
-            <button id="import-cancel" type="button">Cancel</button>
+            <button id="import-everything" type="button" class="primary">Import everything</button>
+            <button id="import-choose" type="button">Choose animations…</button>
           </div>
         </section>
         <section id="sprites-choose" hidden>
@@ -158,6 +161,11 @@
             <label>Done animation <select id="customize-done"></select></label>
           </fieldset>
         </section>
+        <div id="sprite-menu" popover="auto" role="menu">
+          <button id="menu-rename" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l4 4L7.5 20.5 2 22l1.5-5.5L17 3zM15 5l4 4" /></svg>Edit name</button>
+          <button id="menu-customize" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h9M16 7h5M3 17h5M12 17h9M12 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M8 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0" /></svg>Customize</button>
+          <button id="menu-delete" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg><span>Delete</span></button>
+        </div>
       </div>
       <div id="sprites-toast" popover="manual" role="status" data-error="false">
         <p id="sprites-toast-text"></p>

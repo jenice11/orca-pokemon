@@ -121,16 +121,85 @@ spritesPopup.addEventListener('beforetoggle', (event: Event): void => {
     spritesToastHome.append(spritesToast);
   }
 });
+// The guide is a card by the ⓘ button, on the side with more room (the popup sits low, so usually above it).
+// The popover API closes it on Escape or a click outside.
 spritesHelpToggle.addEventListener('click', (): void => {
-  const show: boolean = spritesHelp.hidden;
-  spritesHelp.hidden = !show;
-  spritesHelpToggle.setAttribute('aria-expanded', String(show));
+  const box: DOMRect = spritesHelpToggle.getBoundingClientRect();
+  const below: number = window.innerHeight - box.bottom - 18;
+  const above: number = box.top - 18;
+  // 332 = the card's 320 px width plus the 12 px kept free on the right (style.css).
+  spritesHelp.style.left = `${Math.max(12, Math.min(element('sprites-title').getBoundingClientRect().left, window.innerWidth - 332))}px`;
+  spritesHelp.style.top = below >= above ? `${box.bottom + 6}px` : '';
+  spritesHelp.style.bottom = below >= above ? '' : `${window.innerHeight - box.top + 6}px`;
+  spritesHelp.style.maxHeight = `${Math.max(0, below, above)}px`;
+});
+spritesHelp.addEventListener('toggle', (event: Event): void => {
+  spritesHelpToggle.setAttribute('aria-expanded', String((event as ToggleEvent).newState === 'open'));
 });
 
 const ICON_CHECK: string = 'M5 12l5 5L20 7';
-const ICON_PENCIL: string = 'M17 3l4 4L7.5 20.5 2 22l1.5-5.5L17 3zM15 5l4 4';
-const ICON_SLIDERS: string = 'M3 7h9M16 7h5M3 17h5M12 17h9M12 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M8 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0';
-const ICON_TRASH: string = 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3';
+const ICON_DOTS: string = 'M5 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M17 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0';
+
+// One menu is shared by every row. It belongs to the sprite whose ⋯ button opened it last.
+const spriteMenu: HTMLElement = element('sprite-menu');
+const menuRename: HTMLButtonElement = element('menu-rename');
+const menuCustomize: HTMLButtonElement = element('menu-customize');
+const menuDelete: HTMLButtonElement = element('menu-delete');
+const menuDeleteText: HTMLElement = menuDelete.querySelector('span')!;
+let menuFor: { character: Character; invoker: HTMLElement; rename: () => void } | undefined;
+
+function setConfirming(confirming: boolean): void {
+  menuDelete.dataset.danger = String(confirming);
+  menuDeleteText.textContent = confirming ? 'Delete?' : 'Delete';
+  if (confirming && menuFor) menuDelete.setAttribute('aria-label', `Confirm delete ${menuFor.character.name}`);
+  else menuDelete.removeAttribute('aria-label');
+}
+
+// Hanging below its button, or above it when the popup is too close to the bottom edge.
+spriteMenu.addEventListener('toggle', (event: Event): void => {
+  if ((event as ToggleEvent).newState !== 'open' || !menuFor) return;
+  const box: DOMRect = spriteMenu.getBoundingClientRect();
+  if (box.bottom > window.innerHeight - 8) spriteMenu.style.top = `${Math.max(8, menuFor.invoker.getBoundingClientRect().top - box.height - 4)}px`;
+  menuRename.focus();
+});
+spriteMenu.addEventListener('keydown', (event: KeyboardEvent): void => {
+  const items: HTMLElement[] = [menuRename, menuCustomize, menuDelete];
+  const at: number = items.indexOf(document.activeElement as HTMLElement);
+  let to: number;
+  if (event.key === 'ArrowDown') to = at + 1;
+  else if (event.key === 'ArrowUp') to = at - 1;
+  else if (event.key === 'Home') to = 0;
+  else if (event.key === 'End') to = items.length - 1;
+  else return;
+  event.preventDefault();
+  items[(to + items.length) % items.length].focus();
+});
+// Tabbing out of the menu closes it.
+spriteMenu.addEventListener('focusout', (event: FocusEvent): void => {
+  if (event.relatedTarget instanceof Node && !spriteMenu.contains(event.relatedTarget)) spriteMenu.hidePopover();
+});
+menuRename.addEventListener('click', (): void => {
+  const target: typeof menuFor = menuFor;
+  spriteMenu.hidePopover();
+  target?.rename();
+});
+menuCustomize.addEventListener('click', (): void => {
+  const target: typeof menuFor = menuFor;
+  spriteMenu.hidePopover();
+  if (target) openCustomize(target.character);
+});
+menuDelete.addEventListener('blur', (): void => setConfirming(false));
+menuDelete.addEventListener('click', (): void => {
+  const target: typeof menuFor = menuFor;
+  if (!target) return;
+  if (menuDelete.dataset.danger !== 'true') {
+    setConfirming(true);
+    notifySprites(`Press Delete again to remove ${target.character.name}.`);
+    return;
+  }
+  spriteMenu.hidePopover();
+  void deleteSprite(target.character);
+});
 
 function setIcon(button: HTMLButtonElement, label: string, path: string): void {
   button.setAttribute('aria-label', label);
@@ -158,40 +227,40 @@ function spriteRow(character: Character): HTMLLIElement {
   nameInput.type = 'text';
   nameInput.maxLength = 40;
   nameInput.setAttribute('aria-label', `Name of ${character.name}`);
-  const rename: HTMLButtonElement = iconButton(`Edit name of ${character.name}`, ICON_PENCIL);
-  const customize: HTMLButtonElement = iconButton(`Customize ${character.name}`, ICON_SLIDERS);
-  customize.dataset.action = 'customize';
-  const remove: HTMLButtonElement = iconButton(`Delete ${character.name}`, ICON_TRASH);
+  const more: HTMLButtonElement = iconButton(`Actions for ${character.name}`, ICON_DOTS);
+  more.classList.add('sprite-more');
+  more.setAttribute('aria-haspopup', 'menu');
+  more.setAttribute('popovertarget', 'sprite-menu');
+  // Replaces the ⋯ button while the name is being edited.
+  const save: HTMLButtonElement = iconButton(`Save name for ${character.name}`, ICON_CHECK);
+  save.hidden = true;
   const nameRow: HTMLDivElement = document.createElement('div');
   nameRow.className = 'sprite-name-row';
-  nameRow.append(nameText, rename, customize, remove);
-  const counts: HTMLParagraphElement = document.createElement('p');
-  counts.className = 'sprite-counts';
-  counts.textContent = `Frames: ${PACK_ANIMATIONS.map((animation: PackAnimationName): string => `${animation} ${character.animations[animation].columns}`).join(' · ')}`;
-  counts.title = 'Number of pictures (frames) in each animation';
+  nameRow.append(nameText, more, save);
+  nameText.title = `Frames: ${PACK_ANIMATIONS.map((animation: PackAnimationName): string => `${animation} ${character.animations[animation].columns}`).join(' · ')}`;
   const fields: HTMLDivElement = document.createElement('div');
   fields.className = 'sprite-fields';
-  fields.append(nameRow, counts);
+  fields.append(nameRow);
   row.append(box, fields);
-  let editing: boolean = false;
   const setEditing = (next: boolean): void => {
-    editing = next;
+    more.hidden = next;
+    save.hidden = !next;
     if (next) {
       nameInput.value = character.name;
       nameText.replaceWith(nameInput);
-      setIcon(rename, `Save name for ${character.name}`, ICON_CHECK);
       nameInput.focus();
       nameInput.select();
-      return;
-    }
-    nameInput.replaceWith(nameText);
-    setIcon(rename, `Edit name of ${character.name}`, ICON_PENCIL);
+    } else nameInput.replaceWith(nameText);
   };
-  rename.addEventListener('click', (): void => {
-    if (editing) void renameSprite(character, nameInput.value);
-    else setEditing(true);
+  more.addEventListener('click', (): void => {
+    const box: DOMRect = more.getBoundingClientRect();
+    menuFor = { character, invoker: more, rename: (): void => setEditing(true) };
+    setConfirming(false);
+    spriteMenu.setAttribute('aria-label', character.name);
+    spriteMenu.style.right = `${window.innerWidth - box.right}px`;
+    spriteMenu.style.top = `${box.bottom + 4}px`;
   });
-  customize.addEventListener('click', (): void => openCustomize(character));
+  save.addEventListener('click', (): void => { void renameSprite(character, nameInput.value); });
   nameInput.addEventListener('keydown', (event: KeyboardEvent): void => {
     if (event.key === 'Enter') {
       event.preventDefault();
@@ -201,23 +270,8 @@ function spriteRow(character: Character): HTMLLIElement {
       event.preventDefault();
       event.stopPropagation();
       setEditing(false);
-      rename.focus();
+      more.focus();
     }
-  });
-  const setConfirming = (confirming: boolean): void => {
-    const label: string = confirming ? `Confirm delete ${character.name}` : `Delete ${character.name}`;
-    remove.dataset.danger = String(confirming);
-    remove.setAttribute('aria-label', label);
-    remove.title = label;
-  };
-  remove.addEventListener('blur', (): void => setConfirming(false));
-  remove.addEventListener('click', (): void => {
-    if (remove.dataset.danger !== 'true') {
-      setConfirming(true);
-      notifySprites(`Press the red button again to delete ${character.name}.`);
-      return;
-    }
-    void deleteSprite(character);
   });
   return row;
 }
@@ -353,7 +407,6 @@ importEverything.addEventListener('click', (): void => {
   void complete(pending, keys, skipped);
 });
 importChoose.addEventListener('click', openChoose);
-element('import-cancel').addEventListener('click', (): void => closeImport(spritesImport));
 element('prompt-back').addEventListener('click', (): void => closeImport(spritesImport));
 element('choose-cancel').addEventListener('click', (): void => closeImport(spritesImport));
 element('choose-back').addEventListener('click', (): void => {
@@ -415,7 +468,7 @@ function closeCustomize(): void {
   showView('main');
   if (!character) return;
   renderSprites();
-  spritesList.querySelector<HTMLButtonElement>(`li[data-id="${String(character.id)}"] [data-action="customize"]`)?.focus();
+  spritesList.querySelector<HTMLButtonElement>(`li[data-id="${String(character.id)}"] .sprite-more`)?.focus();
 }
 
 async function saveCustomize(next: SpriteSettings, focus: HTMLElement): Promise<void> {

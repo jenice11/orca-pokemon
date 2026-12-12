@@ -31,6 +31,14 @@ function row(id: string): HTMLElement { return rows().find((candidate: HTMLEleme
 function rowButton(id: string, label: string): HTMLButtonElement {
   return Array.from(row(id).querySelectorAll<HTMLButtonElement>('button')).find((candidate: HTMLButtonElement): boolean => candidate.getAttribute('aria-label')!.startsWith(label))!;
 }
+function more(id: string): HTMLButtonElement { return row(id).querySelector<HTMLButtonElement>('.sprite-more')!; }
+// Presses a sprite's ⋯ button, then the item with this id of the shared menu.
+function menuItem(id: string, item: 'menu-rename' | 'menu-customize' | 'menu-delete'): void {
+  if (itemMenu().matches(':popover-open')) itemMenu().hidePopover();
+  more(id).click();
+  button(item).click();
+}
+function itemMenu(): HTMLElement { return document.getElementById('sprite-menu')!; }
 function danger(item: HTMLElement): string { return item.dataset.danger!; }
 function cardTitle(): string { return firstCard().querySelector<HTMLElement>('.species-picker')!.title; }
 function spriteImage(): string { return getComputedStyle(firstCard().querySelector('.sprite')!).backgroundImage; }
@@ -107,7 +115,7 @@ async function closeSprites(): Promise<void> {
 }
 
 function editName(id: string): HTMLInputElement {
-  rowButton(id, 'Edit name').click();
+  menuItem(id, 'menu-rename');
   return row(id).querySelector('input') as HTMLInputElement;
 }
 
@@ -139,12 +147,19 @@ export async function run(): Promise<string[]> {
   check(document.getElementById('sprites-import-input')!.getAttribute('accept') === '.zip,application/zip,application/x-zip-compressed', 'The file dialog must offer zip archives only.');
   const help: HTMLElement = document.getElementById('sprites-help')!;
   const helpToggle: HTMLButtonElement = button('sprites-help-toggle');
-  check(help.hidden && helpToggle.getAttribute('aria-expanded') === 'false', 'The import guide must start hidden.');
+  check(!help.matches(':popover-open') && helpToggle.getAttribute('aria-expanded') === 'false', 'The import guide must start closed.');
   check(helpToggle.getBoundingClientRect().left >= document.getElementById('sprites-title')!.getBoundingClientRect().right, 'The info button must sit beside the title.');
+  const popupHeight: number = popup().getBoundingClientRect().height;
   helpToggle.click();
-  check(!help.hidden && helpToggle.getAttribute('aria-expanded') === 'true' && /\.zip/.test(help.textContent!) && /Frames/.test(help.textContent!), 'The info button must show the import guide.');
+  await until((): boolean => helpToggle.getAttribute('aria-expanded') === 'true');
+  const helpBox: DOMRect = help.getBoundingClientRect();
+  check(help.matches(':popover-open') && popup().matches(':popover-open') && help.querySelectorAll('h3').length === 3 && /Zip one sprite folder/.test(help.textContent!) && /1 MB/.test(help.textContent!), 'The info button must open the import guide and keep the popup open.');
+  const toggleBox: DOMRect = helpToggle.getBoundingClientRect();
+  check(helpBox.left >= 0 && helpBox.right <= innerWidth && helpBox.top >= 0 && helpBox.bottom <= innerHeight && (helpBox.top >= toggleBox.bottom || helpBox.bottom <= toggleBox.top) && popup().getBoundingClientRect().height === popupHeight, 'The guide must float beside the info button without covering it, stay on screen and not move the list.');
+  check(help.scrollHeight <= help.clientHeight + 1, 'The whole guide must be visible without scrolling.');
   helpToggle.click();
-  check(help.hidden && helpToggle.getAttribute('aria-expanded') === 'false', 'The info button must hide the guide again.');
+  await until((): boolean => helpToggle.getAttribute('aria-expanded') === 'false');
+  check(!help.matches(':popover-open'), 'The info button must close the guide again.');
   const box: DOMRect = popup().getBoundingClientRect();
   check(box.left >= 0 && box.top >= 0 && box.right <= innerWidth, 'The Sprites popup must fit inside the panel.');
   check(!document.getElementById('sprites-empty')!.hidden && rows().length === 0, 'With no imports the popup must say so.');
@@ -152,14 +167,15 @@ export async function run(): Promise<string[]> {
   await importFiles(files, /^Imported Test Mon\.$/);
   check(rows().length === 1, 'The imported character must be listed.');
   const idA: string = rowId()[0];
-  check(row(idA).querySelector('.sprite-counts')!.textContent === 'Frames: walk 4 · idle 4 · sleep 4', 'Frame counts must be shown with a label.');
+  check(row(idA).querySelector('.sprite-name')!.getAttribute('title') === 'Frames: walk 4 · idle 4 · sleep 4' && row(idA).querySelector('.sprite-counts') === null, 'Frame counts must be a tooltip on the name, not a line in the row.');
   check((row(idA).querySelector('.sprite-thumb') as HTMLElement).style.backgroundImage.includes('blob:'), 'The thumbnail must use the idle sheet.');
-  for (const control of Array.from(popup().querySelectorAll<HTMLButtonElement>('button')).filter((candidate: HTMLButtonElement): boolean => !candidate.closest('[hidden]'))) {
+  for (const control of Array.from(popup().querySelectorAll<HTMLButtonElement>('button')).filter((candidate: HTMLButtonElement): boolean => !candidate.closest('[hidden], #sprite-menu'))) {
     const size: DOMRect = control.getBoundingClientRect();
-    check(control.textContent!.trim() === '' && Boolean(control.getAttribute('aria-label')) && control.title !== '', `Popup buttons must be icon-only with a name and a tooltip: ${control.outerHTML.slice(0, 80)}`);
+    check((control.textContent!.trim() === '' || control === button('sprites-import')) && Boolean(control.getAttribute('aria-label')) && control.title !== '', `Popup buttons must be icon-only (Import also shows its label) with a name and a tooltip: ${control.outerHTML.slice(0, 80)}`);
     check(size.width >= 24 && size.height >= 24, 'Popup icon buttons must be at least 24 px.');
   }
-  check(button('sprites-import').getAttribute('aria-label') === 'Import sprites', 'The import button must be named.');
+  check(button('sprites-import').getAttribute('aria-label') === 'Import sprites' && button('sprites-import').textContent!.trim() === 'Import', 'The import button must be named and show its label.');
+  check(['menu-rename', 'menu-customize', 'menu-delete'].map((id: string): string => button(id).textContent!.trim()).join() === 'Edit name,Customize,Delete' && !itemMenu().matches(':popover-open'), 'The menu must be closed and its items must be named by their text.');
   check(!document.getElementById('sprites-status'), 'Messages must not be written inside the menu.');
   check(popup().contains(toast()), 'While the menu is open the toast must live inside it, so clicking it cannot close the menu.');
   const shown: DOMRect = toast().getBoundingClientRect();
@@ -182,16 +198,22 @@ export async function run(): Promise<string[]> {
   await importFiles([new File(['{'], 'pack.json'), files[1], files[2]], /pack\.json: not valid JSON/);
   await importFiles([manifest({ scale: 3 }), files[1], files[2]], /^Imported Test Mon\.$/);
   check(rows().length === 2, 'A different scale is a different pack with its own entry.');
+  const importRight: number = button('sprites-import').getBoundingClientRect().right;
+  check(columns('#sprites-list') === 1 && rowId().every((id: string): boolean => near(more(id).getBoundingClientRect().right, importRight)), 'Every ⋯ button must sit on the right edge, under Import, at any panel width.');
+  // Rows do nothing when clicked, so they must not light up on hover as if they did.
+  const rowHover: CSSStyleRule[] = Array.from(document.styleSheets).flatMap((sheet: CSSStyleSheet): CSSRule[] => Array.from(sheet.cssRules))
+    .filter((rule: CSSRule): rule is CSSStyleRule => rule instanceof CSSStyleRule && /#sprites-list li:hover/.test(rule.selectorText));
+  check(rowHover.length === 0, 'Sprite rows must not change on hover: only their ⋯ button is clickable.');
   const idB: string = rowId().find((id: string): boolean => id !== idA)!;
   await importFiles(files, /^Test Mon is already imported\.$/);
   check(rows().length === 2, 'Re-importing must not add rows.');
 
   check(row(idA).querySelector('input') === null && shownName(idA) === 'Test Mon', 'The name must be plain text until Edit is pressed.');
   const discard: HTMLInputElement = editName(idB);
-  check(rowButton(idB, 'Save name') !== undefined && discard === document.activeElement, 'Edit must show a focused input and a Save button.');
+  check(!rowButton(idB, 'Save name').hidden && more(idB).hidden && discard === document.activeElement && !itemMenu().matches(':popover-open'), 'Edit must close the menu and show a focused input and a Save button.');
   discard.value = 'Discard me';
   discard.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-  check(row(idB).querySelector('input') === null && shownName(idB) === 'Test Mon' && popup().matches(':popover-open'), 'Escape must cancel the edit and keep the popup open.');
+  check(row(idB).querySelector('input') === null && shownName(idB) === 'Test Mon' && popup().matches(':popover-open') && !more(idB).hidden && document.activeElement === more(idB), 'Escape must cancel the edit, keep the popup open and focus the ⋯ button.');
   check(!/Renamed/.test(status()), 'Nothing is saved before Save is pressed.');
   editName(idA);
   await saveName(idA, '', /Name must be 1 to 40 characters/);
@@ -218,15 +240,37 @@ export async function run(): Promise<string[]> {
 
   await openSprites();
   await untilCentred(rows().map((item: HTMLElement): HTMLElement => item.querySelector<HTMLElement>('.sprite-thumb-box')!));
-  const remove: HTMLButtonElement = rowButton(idA, 'Delete');
+  // One ⋯ button per sprite opens a menu that stays inside the screen, takes the focus and moves it with the arrow keys.
+  more(idA).click();
+  await until((): boolean => document.activeElement === button('menu-rename'));
+  const menuBox: DOMRect = itemMenu().getBoundingClientRect();
+  const moreBox: DOMRect = more(idA).getBoundingClientRect();
+  check(itemMenu().matches(':popover-open') && popup().matches(':popover-open') && itemMenu().getAttribute('aria-label') === 'Renamed Mon', 'The ⋯ button must open the menu of that sprite and keep the popup open.');
+  check(menuBox.left >= 0 && menuBox.right <= innerWidth && menuBox.top >= 0 && menuBox.bottom <= innerHeight && Math.abs(menuBox.right - moreBox.right) < 1 && (menuBox.top >= moreBox.bottom || menuBox.bottom <= moreBox.top), 'The menu must sit beside its ⋯ button and stay on screen.');
+  const press = (key: string): void => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); };
+  press('ArrowDown');
+  check(document.activeElement === button('menu-customize'), 'ArrowDown must move to the next item.');
+  press('ArrowUp');
+  press('ArrowUp');
+  check(document.activeElement === button('menu-delete'), 'ArrowUp must wrap to the last item.');
+  press('Home');
+  check(document.activeElement === button('menu-rename'), 'Home must move to the first item.');
+  const remove: HTMLButtonElement = button('menu-delete');
+  const removeLabel = (): string => remove.textContent!;
   remove.focus();
   remove.click();
-  check(danger(remove) === 'true' && remove.getAttribute('aria-label') === 'Confirm delete Renamed Mon' && /Press the red button again/.test(status()), 'Delete must ask again.');
-  rowButton(idA, 'Edit name').focus();
-  check(danger(remove) === 'false' && remove.getAttribute('aria-label') === 'Delete Renamed Mon', 'Moving away must cancel the delete.');
+  check(danger(remove) === 'true' && removeLabel() === 'Delete?' && remove.getAttribute('aria-label') === 'Confirm delete Renamed Mon' && /Press Delete again to remove Renamed Mon/.test(status()), 'Delete must ask again.');
+  button('menu-rename').focus();
+  check(danger(remove) === 'false' && removeLabel() === 'Delete' && !remove.hasAttribute('aria-label'), 'Moving away must cancel the delete.');
   check(rows().length === 2, 'Nothing is deleted before the confirmation.');
   remove.click();
+  check(danger(remove) === 'true', 'Delete must ask again after it was cancelled.');
+  itemMenu().hidePopover();
+  more(idA).click();
+  check(danger(remove) === 'false', 'Opening the menu again must cancel the delete.');
   remove.click();
+  remove.click();
+  check(!itemMenu().matches(':popover-open'), 'Deleting must close the menu.');
   await until((): boolean => /^Deleted Renamed Mon\.$/.test(status()));
   check(rows().length === 1 && rowId()[0] === idB, 'Delete must remove only that pack.');
   check(document.activeElement === button('sprites-import'), 'Focus must move to a control that still exists.');
@@ -328,7 +372,7 @@ export async function verifyPmdMatchesBuiltIns(): Promise<string> {
     check(added, `${pokemon.name}: must be added.`);
     check(JSON.stringify(Object.keys(character.animations).sort()) === JSON.stringify([...keys].sort()), `${pokemon.name}: animation set ${Object.keys(character.animations)} must be ${keys}.`);
     check(same(character.scale, pokemon.scale), `${pokemon.name}: scale ${character.scale} must be ${pokemon.scale}.`);
-    check(keys.includes('shock') ? note === 'Use the pencil to name it.' : /No Work animations/.test(note ?? ''), `${pokemon.name}: unexpected note ${note}.`);
+    check(keys.includes('shock') ? note === 'Rename it in the ⋯ menu.' : /No Work animations/.test(note ?? ''), `${pokemon.name}: unexpected note ${note}.`);
     for (const key of keys as (keyof Pokemon['animations'])[]) {
       const actual: SpriteAnimation = character.animations[key]!;
       const expected: SpriteAnimation = pokemon.animations[key]!;
@@ -390,12 +434,12 @@ export async function verifyPmdUi(): Promise<string> {
   await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
   await openSprites();
   const pikachu = await folderFiles(25, ['Walk', 'Idle', 'Sleep', 'Shock', 'Tumble', 'TumbleBack']);
-  await importFiles(pikachu.files, /^Imported PMD sprite\. Use the pencil to name it\.$/);
+  await importFiles(pikachu.files, /^Imported PMD sprite\. Rename it in the ⋯ menu\.$/);
   const idPikachu: string = rowId()[0];
   const bulbasaur = await folderFiles(1, ['Walk', 'Idle', 'Sleep']);
-  await importFiles(bulbasaur.files, /^Imported PMD sprite\. Use the pencil to name it\. No Work animations: the zip has no sheets besides Walk, Idle and Sleep\.$/);
+  await importFiles(bulbasaur.files, /^Imported PMD sprite\. Rename it in the ⋯ menu\. No Work animations: the zip has no sheets besides Walk, Idle and Sleep\.$/);
   const columns: string = 'Frames: ' + (['walk', 'idle', 'sleep'] as const).map((key: string): string => `${key} ${POKEMON.find((pokemon: Pokemon): boolean => pokemon.id === 25)!.animations[key as 'walk'].columns}`).join(' · ');
-  check(rows().length === 2 && row(idPikachu).querySelector('.sprite-counts')!.textContent === columns, `Both PMD sprites must be listed with ${columns}, got ${rows().length} rows and ${row(idPikachu)?.querySelector('.sprite-counts')?.textContent}.`);
+  check(rows().length === 2 && row(idPikachu).querySelector('.sprite-name')!.getAttribute('title') === columns, `Both PMD sprites must be listed with ${columns}, got ${rows().length} rows and ${row(idPikachu)?.querySelector('.sprite-name')?.getAttribute('title')}.`);
   editName(idPikachu);
   await saveName(idPikachu, 'Pika PMD', /^Renamed to Pika PMD\.$/);
   await closeSprites();
@@ -428,7 +472,7 @@ export async function verifyPmdSmallWork(): Promise<string> {
   }
   const small: File[] = [new File([new XMLSerializer().serializeToString(document_)], 'AnimData.xml', { type: 'text/xml' }), ...files.slice(1)];
   await openSprites();
-  await importFiles(small, /^Imported PMD sprite\. Use the pencil to name it\. 1 extra animation skipped\.$/);
+  await importFiles(small, /^Imported PMD sprite\. Rename it in the ⋯ menu\. 1 extra animation skipped\.$/);
   await closeSprites();
   await pickInPicker('PMD sprite');
   await until((): boolean => cardTitle() === 'Change Pokémon: PMD sprite');
@@ -493,7 +537,7 @@ async function extraFiles(): Promise<File[]> {
 export async function prepareExtras(): Promise<void> {
   await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
   await openSprites();
-  await importFiles(await extraFiles(), /^Imported PMD sprite\. Use the pencil to name it\. 2 extra animations skipped\.$/);
+  await importFiles(await extraFiles(), /^Imported PMD sprite\. Rename it in the ⋯ menu\. 2 extra animations skipped\.$/);
   await closeSprites();
   await pickInPicker('PMD sprite');
   await until((): boolean => cardTitle() === 'Change Pokémon: PMD sprite' && spriteImage().includes('blob:'));
@@ -546,8 +590,8 @@ export async function prepareCustomize(): Promise<void> {
   const resting: string = doneImage();
   await openSprites();
   const id: string = rowId()[0];
-  check(row(id).querySelector('[data-action="customize"]')!.getAttribute('aria-label') === 'Customize PMD sprite', 'Each sprite row must have a named Customize button.');
-  (row(id).querySelector('[data-action="customize"]') as HTMLButtonElement).click();
+  check(more(id).getAttribute('aria-label') === 'Actions for PMD sprite', 'Each sprite row must have a named ⋯ button.');
+  menuItem(id, 'menu-customize');
   const page: HTMLElement = document.getElementById('sprites-customize')!;
   check(!page.hidden && document.getElementById('sprites-main')!.hidden && document.getElementById('customize-title')!.textContent === 'Customize PMD sprite', 'The Customize page must replace the sprite list and be named after the sprite.');
   check(popup().getAttribute('aria-labelledby') === 'customize-title' && document.activeElement === field('customize-speed'), 'The Customize page must name the dialog and focus the first control.');
@@ -556,6 +600,7 @@ export async function prepareCustomize(): Promise<void> {
   check(field('customize-speed').value === '1' && field('customize-work').value === 'shock' && field('customize-blocked').value === 'idle' && field('customize-waiting').value === 'idle' && field('customize-done').value === 'sleep', 'The defaults must be Speed 1×, Shock, Idle, Idle and Sleep.');
   const panelBox: DOMRect = popup().getBoundingClientRect();
   check(Array.from(document.querySelectorAll<HTMLElement>('#sprites-customize select, #sprites-customize button')).every((control: HTMLElement): boolean => control.getBoundingClientRect().right <= panelBox.right && control.getBoundingClientRect().left >= panelBox.left), 'The Customize controls must fit inside the popup.');
+  check(Array.from(document.querySelectorAll<HTMLElement>('#customize-fields select')).every((select: HTMLElement): boolean => near(select.getBoundingClientRect().width, select.parentElement!.getBoundingClientRect().width)), 'Each Customize select must fill its column.');
   choose('customize-done', 'hop');
   await until((): boolean => doneImage() !== resting && !(document.getElementById('customize-fields') as HTMLFieldSetElement).disabled);
   check(JSON.stringify(savedSettings()) === JSON.stringify({ [id]: { done: 'hop' } }), `Only the changed setting must be saved, got ${JSON.stringify(savedSettings())}.`);
@@ -567,7 +612,7 @@ export async function prepareCustomize(): Promise<void> {
   sessionStorage.setItem('customize-duration', String(doneDuration()));
   button('customize-back').click();
   check(document.getElementById('sprites-customize')!.hidden && !document.getElementById('sprites-main')!.hidden && popup().getAttribute('aria-labelledby') === 'sprites-title', 'Back must show the sprite list again.');
-  check(document.activeElement === row(id).querySelector('[data-action="customize"]'), 'Back must return focus to the Customize button.');
+  check(document.activeElement === more(id), 'Back must return focus to the ⋯ button.');
 }
 
 export async function verifyCustomizeReload(): Promise<string> {
@@ -592,7 +637,7 @@ export async function verifyCustomizeReload(): Promise<string> {
   (document.getElementById('species-panel') as HTMLElement).hidePopover();
   await openSprites();
   const id: string = rowId()[0];
-  (row(id).querySelector('[data-action="customize"]') as HTMLButtonElement).click();
+  menuItem(id, 'menu-customize');
   check(field('customize-speed').value === '2' && field('customize-done').value === 'hop' && field('customize-blocked').value === 'idle', 'The Customize page must show the saved settings after a reload.');
   button('customize-reset').click();
   await until((): boolean => doneImage() !== hop && !(document.getElementById('customize-fields') as HTMLFieldSetElement).disabled);
@@ -659,7 +704,7 @@ export async function verifyChoose(): Promise<string> {
   chooseBox('hop').click();
   check(chooseText('choose-import') === 'Import 4', 'Ticking Hop must raise the count.');
   button('choose-import').click();
-  await until((): boolean => status() === 'Imported PMD sprite. Use the pencil to name it.');
+  await until((): boolean => status() === 'Imported PMD sprite. Rename it in the ⋯ menu.');
   check(pageShown('sprites-main') && rowId().length === 1 && document.activeElement === button('sprites-import'), 'After importing, the sprite list must show again with focus on Import.');
   await closeSprites();
   await pickInPicker('PMD sprite');
@@ -671,7 +716,7 @@ export async function verifyChoose(): Promise<string> {
   await sendFiles(await extraFiles());
   await until((): boolean => pageShown('sprites-prompt'));
   button('import-everything').click();
-  await until((): boolean => status() === 'Imported PMD sprite. Use the pencil to name it. 2 extra animations skipped.');
+  await until((): boolean => status() === 'Imported PMD sprite. Rename it in the ⋯ menu. 2 extra animations skipped.');
   check(rowId().length === 2, 'The same zip with another selection must be a separate sprite.');
   await sendFiles(await extraFiles());
   await until((): boolean => pageShown('sprites-prompt'));
@@ -682,8 +727,9 @@ export async function verifyChoose(): Promise<string> {
   await until((): boolean => status() === 'PMD sprite is already imported.');
   await sendFiles(await extraFiles());
   await until((): boolean => pageShown('sprites-prompt'));
-  button('import-cancel').click();
-  check(pageShown('sprites-main') && rowId().length === 2 && document.activeElement === button('sprites-import'), 'Cancel must store nothing and return to the list.');
+  check(document.getElementById('import-cancel') === null, 'The import card must not repeat the back arrow as a Cancel button.');
+  button('prompt-back').click();
+  check(pageShown('sprites-main') && rowId().length === 2 && document.activeElement === button('sprites-import'), 'The back arrow must store nothing and return to the list.');
   await sendFiles(await extraFiles());
   await until((): boolean => pageShown('sprites-prompt'));
   await closeSprites();
@@ -835,7 +881,7 @@ export async function verifyPopupWidth(): Promise<string> {
   await sendFiles(await extraFiles());
   await until((): boolean => pageShown('sprites-prompt'));
   const wide: boolean = popup().clientWidth - 24 >= 480;
-  check(columns('.prompt-actions') === (wide ? 3 : 1), `The prompt buttons must use ${wide ? 3 : 1} column(s).`);
+  check(columns('.prompt-actions') === (wide ? 2 : 1), `The prompt buttons must use ${wide ? 2 : 1} column(s).`);
   button('import-choose').click();
   check(columns('#choose-list') === (wide ? 2 : 1), `The choose list must use ${wide ? 2 : 1} column(s).`);
   check(popup().scrollWidth <= popup().clientWidth && insidePopup(), 'The Sprites menu must not overflow sideways.');
@@ -852,7 +898,8 @@ export async function verifyPopupWidth(): Promise<string> {
   const ballBox: DOMRect = panel.getBoundingClientRect();
   check(near(ballBox.width, ball), `The Poké Ball menu must be ${ball} px wide, got ${ballBox.width}.`);
   check(near(ballBox.left - list.left, 8) && near(list.right - ballBox.right, 8), `The Poké Ball menu must keep 8 px on both sides at a ${innerWidth} px panel, got ${ballBox.left - list.left} and ${list.right - ballBox.right}.`);
-  const wideBall: boolean = panel.clientWidth - 20 >= 440;
+  const ballStyle: CSSStyleDeclaration = getComputedStyle(panel);
+  const wideBall: boolean = panel.clientWidth - parseFloat(ballStyle.paddingLeft) - parseFloat(ballStyle.paddingRight) >= 440;
   check(columns('#anim-states') === (wideBall ? 4 : 2), `The state buttons must use ${wideBall ? 4 : 2} column(s).`);
   return `popups are ${Math.round(box.width)} px and ${Math.round(ball)} px wide at a ${innerWidth} px panel`;
 }
@@ -999,7 +1046,7 @@ export async function verifyZip(): Promise<string> {
     ...(await Promise.all(pikachu.files.slice(1).map(async (file: File): Promise<FixtureEntry> => ({ name: `0025/${file.name}`, data: await bytesOf(file) })))),
     { name: '0025/0000/0001/AnimData.xml', data: new TextEncoder().encode('<not-used/>') }, { name: '__MACOSX/0025/._AnimData.xml', data: new Uint8Array(4) }
   ];
-  await importFiles([await zipFile('0025.zip', pmd)], /^Imported PMD sprite\. Use the pencil to name it\.$/);
+  await importFiles([await zipFile('0025.zip', pmd)], /^Imported PMD sprite\. Rename it in the ⋯ menu\.$/);
   check(rows().length === 3, 'A PMD folder zip must import.');
 
   await importFiles([await zipFile('a.zip', mint), packFile], /Loose files are not accepted/, false);

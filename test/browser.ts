@@ -329,6 +329,13 @@ export async function run(): Promise<string[]> {
   select().click();
   check(!document.getElementById('battle-menu')!.hidden, 'Poké Ball must open the battle commands first.');
   check(getComputedStyle(document.getElementById('species-panel')!).backgroundColor === 'rgb(32, 35, 42)', 'Popup must use the dark palette.');
+  const ballCard: CSSStyleDeclaration = getComputedStyle(document.getElementById('species-panel')!);
+  check(ballCard.borderTopLeftRadius === '16px' && ballCard.borderTopWidth === '1px' && !ballCard.fontFamily.includes('mono'),
+    'The Poké Ball menu must be a rounded card with a thin border, like the Sprites popup.');
+  for (const id of ['battle-fight', 'battle-pokemon']) {
+    check(parseFloat(getComputedStyle(button(id)).borderTopLeftRadius) >= button(id).getBoundingClientRect().height / 2 && button(id).scrollWidth <= button(id).clientWidth,
+      'Battle commands must be pills that hold their label.');
+  }
   button('battle-fight').dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
   check(document.activeElement === button('battle-fight'), 'Hover must move the menu cursor.');
   button('battle-pokemon').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));

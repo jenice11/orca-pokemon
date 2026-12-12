@@ -528,7 +528,7 @@ async function inspectPmd(files: SpriteFile[]): Promise<Inspection> {
     const extraNote: string = report.kept === 0
       ? ` No Work animations: ${report.skipped > 0 ? skippedNote(report.skipped).replace(/\.$/, '') : report.available === 0 ? 'the zip has no sheets besides Walk, Idle and Sleep' : 'none were chosen'}.`
       : report.skipped > 0 ? ` ${skippedNote(report.skipped)}` : '';
-    return keepPack({ id: await packId({ pmd: identity }, allBytes), name: 'PMD sprite', scale, animations }, `Use the pencil to name it.${extraNote}`);
+    return keepPack({ id: await packId({ pmd: identity }, allBytes), name: 'PMD sprite', scale, animations }, `Rename it in the ⋯ menu.${extraNote}`);
   });
 }
 
