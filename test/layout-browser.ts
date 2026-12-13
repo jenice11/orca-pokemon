@@ -69,10 +69,17 @@ export async function run(): Promise<string[]> {
   await frame();
   const projectToggle: HTMLButtonElement = element('.project-toggle');
   const projectStyle: CSSStyleDeclaration = getComputedStyle(projectToggle);
-  const arrowStyle: CSSStyleDeclaration = getComputedStyle(projectToggle, '::before');
-  check(parseFloat(projectStyle.paddingLeft) >= 6 && parseFloat(projectStyle.paddingRight) >= 6 &&
-    arrowStyle.flexShrink === '0' && arrowStyle.textAlign === 'center',
-  'Project arrows must stay centered in a non-shrinking slot inset from the rounded hover edges.');
+  const chevron: SVGElement = projectToggle.querySelector('svg')!;
+  const chevronBounds: DOMRect = chevron.getBoundingClientRect();
+  check(parseFloat(projectStyle.paddingLeft) >= 8 && chevronBounds.width === 16 && chevronBounds.height === 16 &&
+    getComputedStyle(chevron).flexShrink === '0', 'Project chevron must be a 16px line icon in a non-shrinking slot inset from the rounded hover edges.');
+  const card: HTMLElement = element('.agent-card');
+  const gripLeft: (parent: Element, selector: string) => number = (parent: Element, selector: string): number => parent.querySelector(selector)!.getBoundingClientRect().left;
+  const dotBounds: DOMRect = card.querySelector('.state')!.getBoundingClientRect();
+  check(gripLeft(projectToggle.closest('.project-group')!, '.project-grip') === gripLeft(card, '.drag-grip') &&
+    element('.project-name').getBoundingClientRect().left === gripLeft(card, '.identity h2') &&
+    Math.abs(chevronBounds.left + chevronBounds.width / 2 - (dotBounds.left + dotBounds.width / 2)) <= 1,
+  'The project row must share the card columns: one grip column, the label on the title column and the chevron over the status dots.');
   const projectName: HTMLElement = element('.project-name');
   const expandedNameLeft: number = projectName.getBoundingClientRect().left;
   projectToggle.click();

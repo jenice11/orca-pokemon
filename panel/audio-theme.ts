@@ -1,11 +1,5 @@
 type Rgb = readonly [number, number, number];
 
-export interface SpectrumPalette {
-  low: string;
-  middle: string;
-  high: string;
-}
-
 function hue(rgb: Rgb, minimumChroma: number): number | null {
   const [red, green, blue]: Rgb = rgb;
   const maximum: number = Math.max(red, green, blue);
@@ -46,14 +40,11 @@ function stopColor(hue: number, saturation: number, initialLightness: number, ca
   return `hsl(${hue} ${saturation}% ${lightness}%)`;
 }
 
-export function spectrumPalette(primary: Rgb, ring: Rgb, background: Rgb, card: Rgb = background): SpectrumPalette {
+// The bars use one solid color: the host theme's accent hue, darkened on light cards to keep 3:1 contrast.
+export function barColor(primary: Rgb, ring: Rgb, background: Rgb, card: Rgb = background): string {
   const accent: number = hue(primary, 24) ?? hue(ring, 24) ?? hue(background, 12) ?? 220;
   const light: boolean = background[0] * 0.2126 + background[1] * 0.7152 + background[2] * 0.0722 > 160;
-  return {
-    low: stopColor(Math.round((accent + 20) % 360), 70, light ? 35 : 52, card),
-    middle: stopColor(Math.round(accent), 78, light ? 42 : 65, card),
-    high: stopColor(Math.round((accent + 340) % 360), 82, light ? 52 : 76, card)
-  };
+  return stopColor(Math.round(accent), 78, light ? 42 : 65, card);
 }
 
 export function updateAudioTheme(): void {
@@ -71,7 +62,7 @@ export function updateAudioTheme(): void {
     return pixels[3] === 0 ? fallback : [pixels[0], pixels[1], pixels[2]];
   }
   const background: Rgb = readColor('--orca-background', document.documentElement.classList.contains('light') ? [255, 255, 255] : [20, 20, 20]);
-  const palette: SpectrumPalette = spectrumPalette(
+  const bar: string = barColor(
     readColor('--orca-primary', [128, 128, 128]),
     readColor('--orca-ring', [128, 128, 128]),
     background,
@@ -79,7 +70,5 @@ export function updateAudioTheme(): void {
   );
   const card: HTMLElement | null = document.querySelector('.audio-card');
   if (!card) return;
-  card.style.setProperty('--audio-low', palette.low);
-  card.style.setProperty('--audio-middle', palette.middle);
-  card.style.setProperty('--audio-high', palette.high);
+  card.style.setProperty('--audio-bar', bar);
 }

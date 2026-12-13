@@ -89,8 +89,9 @@ export async function run(): Promise<string[]> {
       root.style.setProperty('--orca-ring', theme.ring);
       root.style.setProperty('--orca-background', theme.background);
       fixture.emit('theme', { colorScheme: theme.background === '#fafafa' ? 'light' : 'dark' });
-      check(card.style.getPropertyValue('--audio-middle') === theme.expected, 'Palette must follow the active theme tokens.');
-      check(getComputedStyle(bars()[0]).backgroundImage.includes('linear-gradient'), 'Bars must render their theme gradient.');
+      check(card.style.getPropertyValue('--audio-bar') === theme.expected, 'Bar color must follow the active theme tokens.');
+      const barStyle: CSSStyleDeclaration = getComputedStyle(bars()[0]);
+      check(barStyle.backgroundImage === 'none' && barStyle.opacity === '0.85', 'Bars must be one solid theme color at 85%.');
     }
   } finally {
     for (let index: number = 0; index < tokens.length; index++) {

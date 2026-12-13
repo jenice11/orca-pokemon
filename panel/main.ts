@@ -161,6 +161,8 @@ function closeSpecies(restore: boolean = false): void {
 }
 
 const STAR_ICON: string = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26"/></svg>';
+const GRIP_ICON: string = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" /></svg>';
+const CHEVRON_ICON: string = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>';
 
 function createPin(owner: Companion, pokemon: Character): HTMLButtonElement {
   const pin: HTMLButtonElement = document.createElement('button');
@@ -721,7 +723,7 @@ function createProject(id: string, name: string, storageKey: string): ProjectGro
   const section: HTMLElement = document.createElement('section');
   section.className = 'project-group';
   section.dataset.orderKey = storageKey;
-  section.innerHTML = '<div class="project-heading"><button class="project-grip" type="button" title="Drag project to rearrange, or use Arrow Up and Arrow Down" disabled>⠿</button><h2><button class="project-toggle" type="button" aria-expanded="true"><span class="project-name"></span><span class="project-count"></span></button></h2></div><div class="project-agents"></div>';
+  section.innerHTML = '<div class="project-heading"><button class="project-grip" type="button" title="Drag project to rearrange, or use Arrow Up and Arrow Down" disabled>' + GRIP_ICON + '</button><h2><button class="project-toggle" type="button" aria-expanded="true"><span class="project-name"></span><span class="project-count"></span>' + CHEVRON_ICON + '</button></h2></div><div class="project-agents"></div>';
   const project: ProjectGroup = {
     id, name, storageKey, section, disposed: false,
     list: section.querySelector('.project-agents')!,
@@ -788,11 +790,11 @@ function createProject(id: string, name: string, storageKey: string): ProjectGro
 
 function animateSprite(companion: Companion): void {
   const dialogue: Record<AgentRow['state'], string> = {
-    working: 'works.',
-    blocked: 'needs help!',
-    waiting: 'waits for you.',
-    done: 'done. Now rests.',
-    unknown: 'status unknown.'
+    working: 'works',
+    blocked: 'needs help',
+    waiting: 'waits for you',
+    done: 'is done and rests',
+    unknown: 'status unknown'
   };
   const message: string = `${companion.species.name} ${dialogue[companion.row.state]}`;
   if (companion.dialogue.textContent !== message) companion.dialogue.textContent = message;
@@ -927,7 +929,7 @@ function createCompanion(row: AgentRow, storageKey: string): Companion {
   card.className = 'agent-card';
   card.dataset.orderKey = storageKey;
   // This is constant markup. Agent names and all host data use textContent below.
-  card.innerHTML = '<div class="card-top"><button class="drag-grip" type="button" disabled title="Drag to rearrange, or use Arrow Up and Arrow Down">⠿</button><div class="identity"><h2></h2></div><span class="state"><span class="state-label"></span></span></div><div class="sprite-area"><button type="button" class="habitat"><span class="ground" aria-hidden="true"></span><span class="actor" aria-hidden="true"><span class="sprite"></span></span><span class="signal" aria-hidden="true"></span></button><button type="button" class="agent-icon" data-agent="unknown"></button><button type="button" class="species-control species-picker" aria-haspopup="dialog" aria-expanded="false" aria-controls="species-panel" title="Change Pokémon"><span class="pokeball" aria-hidden="true"></span></button></div>';
+  card.innerHTML = '<div class="card-top"><button class="drag-grip" type="button" disabled title="Drag to rearrange, or use Arrow Up and Arrow Down">' + GRIP_ICON + '</button><div class="identity"><h2></h2></div><span class="state"><span class="state-label"></span></span></div><div class="sprite-area"><button type="button" class="habitat"><span class="ground" aria-hidden="true"></span><span class="actor" aria-hidden="true"><span class="sprite"></span></span><span class="signal" aria-hidden="true"></span></button><button type="button" class="agent-icon" data-agent="unknown"></button><button type="button" class="species-control species-picker" aria-haspopup="dialog" aria-expanded="false" aria-controls="species-panel" title="Change Pokémon"><span class="pokeball" aria-hidden="true"></span></button></div>';
   const select: HTMLButtonElement = card.querySelector('.species-picker')!;
   const species: Character = startingSpecies(row);
   const dialogue: HTMLParagraphElement = document.createElement('p');

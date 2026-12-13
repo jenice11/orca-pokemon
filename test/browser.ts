@@ -134,17 +134,20 @@ export async function run(): Promise<string[]> {
   check(document.querySelector('.card-bottom') === null, 'Species controls must not reserve a bottom row on every card.');
   check(getComputedStyle(document.querySelector('.habitat')!).height === '72px', 'Agent cards must use the compact sprite area.');
   const dialogueStyle: CSSStyleDeclaration = getComputedStyle(liveDialogue);
-  check(dialogueStyle.fontSize === '10px' && liveDialogue.offsetHeight + parseFloat(dialogueStyle.marginTop) +
-    parseFloat(dialogueStyle.marginBottom) <= 27, 'Single-line dialogue must stay compact without shrinking text.');
-  check(getComputedStyle(document.querySelector('main')!).padding === '10px' &&
-    getComputedStyle(document.getElementById('agents')!).gap === '6px' &&
-    getComputedStyle(document.querySelector('.project-agents')!).gap === '6px', 'Roster padding and gaps must preserve panel space.');
+  check(dialogueStyle.fontSize === '11px' && liveDialogue.offsetHeight + parseFloat(dialogueStyle.marginTop) +
+    parseFloat(dialogueStyle.marginBottom) <= 40, 'Single-line dialogue must stay compact without shrinking text.');
+  check(getComputedStyle(document.querySelector('main')!).padding === '12px' &&
+    getComputedStyle(document.getElementById('agents')!).gap === '16px' &&
+    getComputedStyle(document.querySelector('.project-agents')!).gap === '8px', 'Roster padding and gaps must preserve panel space.');
   for (const control of Array.from(document.querySelectorAll<HTMLButtonElement>('.bottom-bar-controls > button:not([hidden])'))) {
     const icon: DOMRect = control.querySelector('svg')!.getBoundingClientRect();
     const text: DOMRect = control.querySelector('span')!.getBoundingClientRect();
     check(control.getBoundingClientRect().height === 40 && icon.right <= text.left &&
       Math.abs(icon.top + icon.height / 2 - text.top - text.height / 2) <= 1,
     'Footer controls must keep 40px targets with icons beside their labels.');
+    const controlStyle: CSSStyleDeclaration = getComputedStyle(control);
+    check(controlStyle.borderRadius === '8px' && controlStyle.borderLeftWidth === '0px' && controlStyle.borderTopWidth === '0px',
+      'Footer tiles must highlight as inset rounded pills, without square edges or dividers.');
   }
   check(document.querySelector('.toolbar')!.contains(button('view-options-button')) && document.querySelector('.toolbar')!.contains(button('motion')), 'Count, Filter and sort, and Pause must share one toolbar.');
   const summaryControl: HTMLElement = document.getElementById('summary')!;
@@ -187,7 +190,7 @@ export async function run(): Promise<string[]> {
   const areaBounds: DOMRect = firstCard().querySelector('.sprite-area')!.getBoundingClientRect();
   const iconBounds: DOMRect = agentIcon.getBoundingClientRect();
   check(firstCard().querySelector('.identity p') === null, 'Agent type must not reserve a text row in the card header.');
-  check(Math.abs(iconBounds.right - (areaBounds.right - 10)) <= 1 && Math.abs(iconBounds.bottom - (areaBounds.bottom - 6)) <= 1, 'Agent icon must sit in the bottom-right of the sprite area.');
+  check(Math.abs(iconBounds.right - (areaBounds.right - 12)) <= 1 && Math.abs(iconBounds.bottom - (areaBounds.bottom - 8)) <= 1, 'Agent icon must sit in the bottom-right of the sprite area.');
   const gripBounds: DOMRect = firstCard().querySelector('.drag-grip')!.getBoundingClientRect();
   const ballBounds: DOMRect = select().getBoundingClientRect();
   for (const bounds of [iconBounds, gripBounds, ballBounds]) {
@@ -284,7 +287,7 @@ export async function run(): Promise<string[]> {
     const style: CSSStyleDeclaration = getComputedStyle(badge);
     check(style.width === '10px' && style.height === '10px' && style.borderRadius === '50%', 'Every agent state must use a circle.');
     const header: HTMLElement = badge.parentElement!;
-    check(Math.abs(badge.offsetLeft + badge.offsetWidth - (header.offsetLeft + header.offsetWidth - parseFloat(getComputedStyle(header).paddingRight))) <= 1, 'Agent indicator must stay on the right, including in narrow panels.');
+    check(Math.abs(badge.offsetLeft + badge.offsetWidth / 2 - (header.offsetLeft + header.offsetWidth - parseFloat(getComputedStyle(header).paddingRight) - 8)) <= 1, 'Agent indicator must stay centered in the right-hand column, including in narrow panels.');
     check(getComputedStyle(badge.querySelector('.state-label')!).clipPath === 'inset(50%)', 'State text must stay accessible but visually hidden.');
     if (card.dataset.state === 'working') {
       check(style.animationName === (reduceMotion ? 'none' : 'agent-working') && style.borderTopColor === 'rgb(217, 119, 6)', 'Working must use an orange indicator and respect reduced motion.');
@@ -294,7 +297,10 @@ export async function run(): Promise<string[]> {
       check(style.backgroundColor === 'rgb(22, 163, 74)', 'Done must use green.');
       check(getComputedStyle(card.querySelector('.sprite')!).backgroundImage.includes('Sleep'), 'Done companions must use sleeping sprites.');
     }
-    check(getComputedStyle(card.querySelector('.companion-dialogue')!).backgroundColor === 'rgb(32, 35, 42)', 'Dialogue must keep a dark background.');
+    const dialogueStyle: CSSStyleDeclaration = getComputedStyle(card.querySelector('.companion-dialogue')!);
+    check(dialogueStyle.backgroundColor === 'rgb(32, 35, 42)', 'Dialogue must keep a dark background.');
+    check(dialogueStyle.boxShadow === 'none' && dialogueStyle.borderTopWidth === '1px' && dialogueStyle.borderTopLeftRadius === '6px' &&
+      parseFloat(dialogueStyle.borderTopLeftRadius) < parseFloat(getComputedStyle(card).borderTopLeftRadius), 'Dialogue must be a 1px hairline inset whose radius sits inside the card radius.');
   }
   passed.push('four states render with animations and no horizontal overflow');
 
@@ -493,7 +499,7 @@ export async function run(): Promise<string[]> {
   for (const state of ['done', 'working'] as const) {
     fixture.agents[0].state = state;
     fixture.emit('agent.status.changed', { paneKey: 'tab:0', state });
-    check(liveDialogue.textContent === (state === 'done' ? 'Pikachu done. Now rests.' : 'Pikachu works.'), 'Live dialogue must describe the current state.');
+    check(liveDialogue.textContent === (state === 'done' ? 'Pikachu is done and rests' : 'Pikachu works'), 'Live dialogue must describe the current state.');
     const badge: HTMLElement = firstCard().querySelector('.state')!;
     const badgeStyle: CSSStyleDeclaration = getComputedStyle(badge);
     check(badge.textContent === (state === 'done' ? 'Done' : 'Working'), 'Status must retain its accessible text.');
