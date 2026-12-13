@@ -233,7 +233,7 @@ summary { cursor: pointer; }
 #sprites-toast #sprites-toast-close svg { width: 12px; height: 12px; }
 #sprites-toast p { flex: 1; min-width: 0; margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
 #sprites-empty { margin: 8px 0 0; }
-#sprites-main[hidden], #sprites-customize[hidden], #sprites-prompt[hidden], #sprites-choose[hidden] { display: none; }
+#sprites-main[hidden], #sprites-customize[hidden], #sprites-choose[hidden] { display: none; }
 #sprites-popup .popup-title { min-width: 0; }
 #customize-title { min-width: 0; overflow-wrap: anywhere; }
 #customize-fields { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; border: 0; }
@@ -284,10 +284,6 @@ summary { cursor: pointer; }
 .sprites-note { margin: 6px 0 0; font-size: 11px; color: var(--orca-muted-foreground, #acb0bb); }
 #sprites-popup button.primary { background: var(--orca-foreground, #e8e8ed); color: var(--orca-card, #20232a); }
 #sprites-popup button.primary:hover:not(:disabled) { opacity: .88; }
-.prompt-actions { display: grid; gap: 8px; margin-top: 12px; }
-#sprites-popup .prompt-actions button { padding: 10px 16px; text-align: center; font-weight: 600; }
-#sprites-popup .prompt-actions #import-choose { background: transparent; border-color: var(--orca-border, #4a505c); font-weight: 400; }
-#sprites-popup .prompt-actions #import-choose:hover:not(:disabled) { background: var(--orca-accent, #292e38); }
 .choose-tools { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
 .choose-tools input { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; }
 #choose-list { list-style: none; margin: 0; padding: 0; max-height: min(320px, 45dvh); overflow-y: auto; }
@@ -298,7 +294,6 @@ summary { cursor: pointer; }
 #sprites-popup #choose-list input[type="checkbox"] { width: 16px; height: 16px; padding: 0; margin: 0; }
 #choose-list .detail { display: block; overflow-wrap: anywhere; font-size: 11px; color: var(--orca-muted-foreground, #acb0bb); }
 .choose-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--orca-border, #363a43); font-size: 11px; }
-.choose-buttons { display: flex; gap: 6px; }
 
 #anim-preview { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 8px; background: #292e38; border-radius: 14px; font-size: 11px; line-height: 1.5; }
 #anim-stage { display: flex; flex: none; align-items: flex-end; justify-content: center; width: 112px; height: 64px; overflow: hidden; }
@@ -322,7 +317,6 @@ summary { cursor: pointer; }
 @container (min-width: 480px) {
   #choose-list, #customize-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
   #choose-list { display: grid; }
-  .prompt-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container (min-width: 440px) {
   #anim-states { grid-template-columns: repeat(4, minmax(0, 1fr)); }

@@ -113,23 +113,10 @@
         <p id="sprites-empty">No imported sprites yet. Use the Import button, then select a .zip of one sprite folder.</p>
         <ul id="sprites-list"></ul>
         </div>
-        <section id="sprites-prompt" hidden>
-          <div class="popup-head">
-            <div class="popup-title">
-              <button id="prompt-back" class="icon-button" type="button" aria-label="Cancel import" title="Cancel import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></button>
-              <h2 id="prompt-title"></h2>
-            </div>
-          </div>
-          <p id="prompt-count" class="sprites-note"></p>
-          <div class="prompt-actions">
-            <button id="import-everything" type="button" class="primary">Import everything</button>
-            <button id="import-choose" type="button">Choose animations…</button>
-          </div>
-        </section>
         <section id="sprites-choose" hidden>
           <div class="popup-head">
             <div class="popup-title">
-              <button id="choose-back" class="icon-button" type="button" aria-label="Back to the import choice" title="Back to the import choice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></button>
+              <button id="choose-back" class="icon-button" type="button" aria-label="Cancel import" title="Cancel import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></button>
               <h2 id="choose-title">Choose animations</h2>
             </div>
           </div>
@@ -142,7 +129,7 @@
           <p id="choose-empty" class="sprites-note" hidden>No animation matches the filter.</p>
           <div class="choose-foot">
             <span id="choose-total" aria-live="polite"></span>
-            <span class="choose-buttons"><button id="choose-cancel" type="button">Cancel</button><button id="choose-import" type="button" class="primary"></button></span>
+            <button id="choose-import" type="button" class="primary"></button>
           </div>
         </section>
         <section id="sprites-customize" hidden>

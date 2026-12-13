@@ -228,13 +228,14 @@ interface Sheet {
 
 type SheetRead = { sheet: Sheet } | { problem: string };
 
-// What the thumbnail needs: the sheet and the frame geometry.
+// What the thumbnail needs: the sheet, the frame geometry and how long each frame shows (ms).
 export interface Preview {
   blob: Blob;
   width: number;
   height: number;
   columns: number;
   row: number;
+  durations: number[];
   bounds: Bounds;
 }
 
@@ -286,8 +287,8 @@ async function readOptionalSheet(file: SpriteFile | undefined, name: string, che
   }
 }
 
-function previewOf(blob: Blob, frame: { width: number; height: number; columns: number; row: number }, bounds: Bounds): Preview {
-  return { blob, width: frame.width, height: frame.height, columns: frame.columns, row: frame.row, bounds };
+function previewOf(blob: Blob, frame: { width: number; height: number; columns: number; row: number; durations: number[] }, bounds: Bounds): Preview {
+  return { blob, width: frame.width, height: frame.height, columns: frame.columns, row: frame.row, durations: frame.durations, bounds };
 }
 
 function problemOption<T>(key: string, label: string, frames: number, problem: string, payload: T): Option<T> {

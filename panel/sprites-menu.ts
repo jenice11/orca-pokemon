@@ -31,15 +31,12 @@ const spritesToastHome: HTMLElement = spritesToast.parentElement!;
 const spritesMain: HTMLElement = element('sprites-main');
 const customizePage: HTMLElement = element('sprites-customize');
 const customizeTitle: HTMLElement = element('customize-title');
-const promptPage: HTMLElement = element('sprites-prompt');
 const choosePage: HTMLElement = element('sprites-choose');
 const chooseList: HTMLElement = element('choose-list');
 const chooseTotal: HTMLElement = element('choose-total');
 const chooseAll: HTMLButtonElement = element('choose-all');
 const chooseImport: HTMLButtonElement = element('choose-import');
 const chooseFilter: HTMLInputElement = element('choose-filter');
-const importEverything: HTMLButtonElement = element('import-everything');
-const importChoose: HTMLButtonElement = element('import-choose');
 const customizeFields: HTMLFieldSetElement = element('customize-fields');
 const customizeSpeed: HTMLSelectElement = element('customize-speed');
 const customizeStates: Record<State, HTMLSelectElement> = {
@@ -99,9 +96,9 @@ spritesImportInput.addEventListener('change', async (): Promise<void> => {
   spritesImport.disabled = true;
   try {
     const next: Inspection = await inspectSprites(files);
-    // Nothing to choose from: import at once, as before.
+    // Nothing to choose from: import at once.
     if (next.candidates.length === 0) await complete(next, new Set<string>(), 0);
-    else openPrompt(next);
+    else openChoose(next);
   } catch (error: unknown) {
     notifySprites(error instanceof Error ? error.message : String(error), true);
   } finally {
@@ -299,18 +296,8 @@ function closeImport(focus?: HTMLElement): void {
   focus?.focus();
 }
 
-function openPrompt(next: Inspection): void {
-  closeImport();
-  pending = next;
-  element('prompt-title').textContent = `Import ${next.name}`;
-  const unusable: number = next.candidates.filter((candidate: Candidate): boolean => candidate.problem !== undefined).length;
-  element('prompt-count').textContent = `${plural(next.candidates.length, 'extra animation')} found besides Walk, Idle and Sleep${unusable > 0 ? `, ${unusable} that cannot be used` : ''}.`;
-  showView('prompt');
-  importEverything.focus();
-}
-
 async function complete(target: Inspection, keys: ReadonlySet<string>, skipped: number): Promise<void> {
-  for (const control of [importEverything, importChoose, chooseImport]) control.disabled = true;
+  chooseImport.disabled = true;
   try {
     const { character, added, note }: ImportResult = await target.finish(keys, skipped);
     closeImport(spritesImport);
@@ -320,7 +307,7 @@ async function complete(target: Inspection, keys: ReadonlySet<string>, skipped: 
   } catch (error: unknown) {
     notifySprites(error instanceof Error ? error.message : String(error), true);
   } finally {
-    for (const control of [importEverything, importChoose, chooseImport]) control.disabled = false;
+    chooseImport.disabled = false;
   }
 }
 
@@ -341,7 +328,9 @@ function chooseRow(candidate: Candidate, locked: boolean): HTMLLIElement {
   if (candidate.preview) {
     const url: string = URL.createObjectURL(candidate.preview.blob);
     previewUrls.push(url);
-    thumb = createThumb({ path: url, width: candidate.preview.width, height: candidate.preview.height, columns: candidate.preview.columns, row: candidate.preview.row }, 32, candidate.preview.bounds);
+    // Each thumbnail plays its animation, unless motion is paused or reduced (the page marks that on the body).
+    const play: number[] | undefined = document.body.classList.contains('paused') ? undefined : candidate.preview.durations;
+    thumb = createThumb({ path: url, width: candidate.preview.width, height: candidate.preview.height, columns: candidate.preview.columns, row: candidate.preview.row }, 32, candidate.preview.bounds, play);
   } else {
     thumb = document.createElement('span');
   }
@@ -375,12 +364,11 @@ function refreshChoose(): void {
   chooseAll.textContent = fitting.size > 0 && [...fitting].every((key: string): boolean => selected.has(key)) ? 'Clear' : 'Select all';
 }
 
-function openChoose(): void {
-  if (!pending) return;
-  const target: Inspection = pending;
-  for (const url of previewUrls) URL.revokeObjectURL(url);
-  previewUrls = [];
-  boxes.clear();
+// Everything that can be used starts ticked, so Import alone is the one-step import.
+function openChoose(target: Inspection): void {
+  closeImport();
+  pending = target;
+  selected = target.everything().keys;
   element('choose-sub').textContent = `${target.name} · ${plural(target.candidates.length, 'extra animation')}`;
   const sorted: Candidate[] = [...target.candidates].sort((a: Candidate, b: Candidate): number => a.label.localeCompare(b.label));
   chooseList.replaceChildren(...target.required.map((candidate: Candidate): HTMLLIElement => chooseRow(candidate, true)), ...sorted.map((candidate: Candidate): HTMLLIElement => chooseRow(candidate, false)));
@@ -388,7 +376,7 @@ function openChoose(): void {
   filterChoose();
   refreshChoose();
   showView('choose');
-  chooseAll.focus();
+  chooseImport.focus();
 }
 
 function filterChoose(): void {
@@ -401,20 +389,13 @@ function filterChoose(): void {
   element('choose-empty').hidden = shown > 0;
 }
 
-importEverything.addEventListener('click', (): void => {
-  if (!pending) return;
-  const { keys, skipped }: { keys: Set<string>; skipped: number } = pending.everything();
-  void complete(pending, keys, skipped);
-});
-importChoose.addEventListener('click', openChoose);
-element('prompt-back').addEventListener('click', (): void => closeImport(spritesImport));
-element('choose-cancel').addEventListener('click', (): void => closeImport(spritesImport));
-element('choose-back').addEventListener('click', (): void => {
-  showView('prompt');
-  importChoose.focus();
-});
+element('choose-back').addEventListener('click', (): void => closeImport(spritesImport));
 chooseImport.addEventListener('click', (): void => {
-  if (pending) void complete(pending, selected, 0);
+  if (!pending) return;
+  // The untouched default is what Import everything was, so it still reports the animations that could not be used.
+  const all: { keys: Set<string>; skipped: number } = pending.everything();
+  const untouched: boolean = all.keys.size === selected.size && [...all.keys].every((key: string): boolean => selected.has(key));
+  void complete(pending, selected, untouched ? all.skipped : 0);
 });
 chooseFilter.addEventListener('input', filterChoose);
 chooseAll.addEventListener('click', (): void => {
@@ -439,11 +420,10 @@ function paintCustomize(): void {
   for (const state of STATES) fillAnimations(customizeStates[state], choices, defaultAnimation(customizing, state));
 }
 
-type View = 'main' | 'prompt' | 'choose' | 'customize';
+type View = 'main' | 'choose' | 'customize';
 
 const VIEWS: Record<View, { page: HTMLElement; title: string }> = {
   main: { page: spritesMain, title: 'sprites-title' },
-  prompt: { page: promptPage, title: 'prompt-title' },
   choose: { page: choosePage, title: 'choose-title' },
   customize: { page: customizePage, title: 'customize-title' }
 };

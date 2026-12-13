@@ -79,14 +79,14 @@ async function asZip(files: File[]): Promise<File> {
   return new File([await makeZip(entries)], 'sprite.zip', { type: 'application/zip' });
 }
 
-// The same as the menu's Import everything.
+// The same as pressing Import on the untouched animation list.
 async function importSprites(files: File[]): Promise<ImportResult> {
   const inspection = await inspectSprites(files);
   const { keys, skipped } = inspection.everything();
   return inspection.finish(keys, skipped);
 }
 
-// Sends the zip through the menu. A zip with extra animations stops at the prompt, where this chooses Import everything.
+// Sends the zip through the menu. A zip with extra animations stops at the animation list, where this presses Import with everything ticked.
 async function importFiles(files: File[], expected: RegExp, wrap: boolean = true): Promise<void> {
   const sent: File[] = wrap && !(files.length === 1 && files[0].name.endsWith('.zip')) ? [await asZip(files)] : files;
   const transfer: DataTransfer = new DataTransfer();
@@ -94,8 +94,8 @@ async function importFiles(files: File[], expected: RegExp, wrap: boolean = true
   const input: HTMLInputElement = document.getElementById('sprites-import-input') as HTMLInputElement;
   input.files = transfer.files;
   input.dispatchEvent(new Event('change'));
-  await until((): boolean => expected.test(status()) || !document.getElementById('sprites-prompt')!.hidden);
-  if (!document.getElementById('sprites-prompt')!.hidden) button('import-everything').click();
+  await until((): boolean => expected.test(status()) || pageShown('sprites-choose'));
+  if (pageShown('sprites-choose')) button('choose-import').click();
   await until((): boolean => expected.test(status()));
 }
 
@@ -663,20 +663,20 @@ function chooseBox(label: string): HTMLInputElement { return chooseRows().find((
 function chooseText(id: string): string { return document.getElementById(id)!.textContent!; }
 function visibleLabels(): string { return chooseRows().filter((item: HTMLLIElement): boolean => !item.hidden).map((item: HTMLLIElement): string => item.dataset.label!).join(); }
 
-// Choosing which animations to keep: the prompt, the choose page, Select all, the filter, and only the chosen sheets are kept.
+// Choosing which animations to keep: the list opens at once with everything ticked, then Clear, Select all, the filter, and only the chosen sheets are kept.
 export async function verifyChoose(): Promise<string> {
   await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
   await openSprites();
   await sendFiles(await extraFiles());
-  await until((): boolean => pageShown('sprites-prompt'));
-  check(chooseText('prompt-title') === 'Import PMD sprite' && popup().getAttribute('aria-labelledby') === 'prompt-title' && document.activeElement === button('import-everything'), 'The prompt must be named after the sprite and focus Import everything.');
-  check(chooseText('prompt-count') === '5 extra animations found besides Walk, Idle and Sleep, 2 that cannot be used.', `The prompt must count the extras, got "${chooseText('prompt-count')}".`);
-  check(rowId().length === 0, 'Nothing may be stored before a choice is made.');
-  button('import-choose').click();
-  check(pageShown('sprites-choose') && popup().getAttribute('aria-labelledby') === 'choose-title' && document.activeElement === button('choose-all'), 'The choose page must open and focus Select all.');
+  await until((): boolean => pageShown('sprites-choose'));
+  check(document.getElementById('sprites-prompt') === null && document.getElementById('import-everything') === null, 'There must be no step before the animation list.');
+  check(popup().getAttribute('aria-labelledby') === 'choose-title' && document.activeElement === button('choose-import'), 'The list must open at once, named Choose animations, with focus on Import.');
+  check(chooseText('choose-sub') === 'PMD sprite · 5 extra animations', `The list must name the sprite and count the extras, got "${chooseText('choose-sub')}".`);
+  check(rowId().length === 0, 'Nothing may be stored before Import is pressed.');
   check(visibleLabels() === 'walk,idle,sleep,broken,hop,huge,shock,tumble', `Required rows come first, then the extras by name, got ${visibleLabels()}.`);
   check(['walk', 'idle', 'sleep'].every((label: string): boolean => chooseBox(label).checked && chooseBox(label).disabled), 'Walk, Idle and Sleep must be ticked and locked.');
-  check(chooseBox('broken').disabled && chooseBox('huge').disabled && !chooseBox('hop').disabled && !chooseBox('hop').checked, 'Unusable animations must be locked and usable ones start unticked.');
+  check(chooseBox('broken').disabled && !chooseBox('broken').checked && chooseBox('huge').disabled && !chooseBox('huge').checked, 'Unusable animations must be locked and unticked.');
+  check(['hop', 'shock', 'tumble'].every((label: string): boolean => chooseBox(label).checked && !chooseBox(label).disabled), 'Every usable animation must start ticked.');
   const detail = (label: string): string => chooseRows().find((item: HTMLLIElement): boolean => item.dataset.label === label)!.querySelector('.detail')!.textContent!;
   check(detail('huge').includes('300 KB') && detail('broken').length > 0 && detail('hop').includes('frames'), 'Each row must say why it cannot be used, or its frame count.');
   check(chooseRows().filter((item: HTMLLIElement): boolean => item.querySelector('.sprite-thumb') !== null).length === 6, 'Every usable row must have a thumbnail.');
@@ -687,11 +687,27 @@ export async function verifyChoose(): Promise<string> {
   const zoom: number = fit >= 1 ? Math.floor(fit) : fit;
   const idleThumb: HTMLElement = chooseRows().find((item: HTMLLIElement): boolean => item.dataset.label === 'idle')!.querySelector('.sprite-thumb')!;
   check(idleThumb.style.width === `${(idleBounds.right - idleBounds.left) * zoom}px` && idleThumb.style.height === `${(idleBounds.bottom - idleBounds.top) * zoom}px`, 'A thumbnail must show only the opaque part of the sprite, so it sits in the middle of its box.');
-  check(chooseText('choose-total').startsWith('3 selected · ') && chooseText('choose-import') === 'Import 3' && chooseText('choose-all') === 'Select all', 'Only the three required animations start selected.');
+  // Every thumbnail with more than one frame loops it, frame by frame at the frame's own time.
+  const frameCount = (row: HTMLLIElement): number => Number(/(\d+) frame/.exec(row.querySelector('.detail')!.textContent!)![1]);
+  const thumbOf = (row: HTMLLIElement): HTMLElement => row.querySelector('.sprite-thumb')!;
+  check(chooseRows().filter((row: HTMLLIElement): boolean => thumbOf(row) !== null && frameCount(row) > 1).every((row: HTMLLIElement): boolean => thumbOf(row).getAnimations().length === 1), 'Each thumbnail with several frames must play its animation.');
+  const played: Animation = thumbOf(chooseRows().find((item: HTMLLIElement): boolean => item.dataset.label === 'idle')!).getAnimations()[0];
+  const times: number[] = idleEntry.ticks.map((tick: number): number => tick * 1000 / 60);
+  const keyframes: ComputedKeyframe[] = (played.effect as KeyframeEffect).getKeyframes();
+  let at: number = 0;
+  check(keyframes.length === times.length + 1 && played.effect!.getTiming().duration === times.reduce((sum: number, time: number): number => sum + time, 0) && played.effect!.getTiming().iterations === Infinity
+    && times.every((time: number, index: number): boolean => {
+      const frame: ComputedKeyframe = keyframes[index];
+      const ok: boolean = near(Number(frame.offset) * Number(played.effect!.getTiming().duration), at) && frame.backgroundPosition === `${-(index * idleEntry.width + idleBounds.left) * zoom}px ${-idleBounds.top * zoom}px`;
+      at += time;
+      return ok;
+    }), 'The idle thumbnail must step through its frames with the frame times, in the same box as the first frame.');
+  check(chooseText('choose-total').startsWith('6 selected · ') && chooseText('choose-import') === 'Import 6' && chooseText('choose-all') === 'Clear', 'Everything usable starts selected.');
   button('choose-all').click();
-  check(chooseBox('hop').checked && chooseBox('shock').checked && chooseBox('tumble').checked && chooseText('choose-import') === 'Import 6' && chooseText('choose-all') === 'Clear', 'Select all must tick every usable animation.');
+  check(!chooseBox('hop').checked && chooseText('choose-import') === 'Import 3' && chooseText('choose-all') === 'Select all', 'Clear must untick every extra animation.');
   button('choose-all').click();
-  check(!chooseBox('hop').checked && chooseText('choose-import') === 'Import 3' && chooseText('choose-all') === 'Select all', 'Clear must untick them again.');
+  check(chooseBox('hop').checked && chooseBox('shock').checked && chooseBox('tumble').checked && chooseText('choose-import') === 'Import 6' && chooseText('choose-all') === 'Clear', 'Select all must tick every usable animation again.');
+  button('choose-all').click();
   const filter: HTMLInputElement = document.getElementById('choose-filter') as HTMLInputElement;
   filter.value = 'hop';
   filter.dispatchEvent(new Event('input', { bubbles: true }));
@@ -714,24 +730,28 @@ export async function verifyChoose(): Promise<string> {
   (document.getElementById('species-panel') as HTMLElement).hidePopover();
   await openSprites();
   await sendFiles(await extraFiles());
-  await until((): boolean => pageShown('sprites-prompt'));
-  button('import-everything').click();
+  await until((): boolean => pageShown('sprites-choose'));
+  button('choose-import').click();
   await until((): boolean => status() === 'Imported PMD sprite. Rename it in the ⋯ menu. 2 extra animations skipped.');
-  check(rowId().length === 2, 'The same zip with another selection must be a separate sprite.');
+  check(rowId().length === 2, 'Pressing Import on the untouched list must import every usable animation as a separate sprite.');
   await sendFiles(await extraFiles());
-  await until((): boolean => pageShown('sprites-prompt'));
-  button('import-choose').click();
+  await until((): boolean => pageShown('sprites-choose'));
+  check(chooseBox('hop').checked && chooseText('choose-import') === 'Import 6', 'The list must start with everything ticked again.');
+  button('choose-all').click();
   chooseBox('hop').click();
-  check(chooseText('choose-import') === 'Import 4', 'The prompt must start clean again.');
+  check(chooseText('choose-import') === 'Import 4', 'Clear then Hop must select Hop alone.');
   button('choose-import').click();
   await until((): boolean => status() === 'PMD sprite is already imported.');
+  document.body.classList.add('paused');
   await sendFiles(await extraFiles());
-  await until((): boolean => pageShown('sprites-prompt'));
-  check(document.getElementById('import-cancel') === null, 'The import card must not repeat the back arrow as a Cancel button.');
-  button('prompt-back').click();
+  await until((): boolean => pageShown('sprites-choose'));
+  check(chooseRows().every((row: HTMLLIElement): boolean => row.querySelector('.sprite-thumb') === null || row.querySelector('.sprite-thumb')!.getAnimations().length === 0), 'Thumbnails must stay still while motion is paused.');
+  document.body.classList.remove('paused');
+  check(document.getElementById('choose-cancel') === null && button('choose-back').getAttribute('aria-label') === 'Cancel import', 'The list must have the back arrow as its only way to cancel.');
+  button('choose-back').click();
   check(pageShown('sprites-main') && rowId().length === 2 && document.activeElement === button('sprites-import'), 'The back arrow must store nothing and return to the list.');
   await sendFiles(await extraFiles());
-  await until((): boolean => pageShown('sprites-prompt'));
+  await until((): boolean => pageShown('sprites-choose'));
   await closeSprites();
   await openSprites();
   check(pageShown('sprites-main') && rowId().length === 2, 'Closing the menu must drop the pending import.');
@@ -765,20 +785,21 @@ export async function verifyChooseLimit(): Promise<string> {
   const files: File[] = [pack, walk, idle, ...sheets];
   await openSprites();
   await sendFiles(files);
-  await until((): boolean => pageShown('sprites-prompt') || status() !== '');
-  check(pageShown('sprites-prompt'), `The zip must reach the prompt, but the menu said "${status()}".`);
-  check(chooseText('prompt-count') === '5 extra animations found besides Walk, Idle and Sleep.', `Five usable extras must be counted, got "${chooseText('prompt-count')}".`);
-  button('import-choose').click();
-  button('choose-all').click();
+  await until((): boolean => pageShown('sprites-choose') || status() !== '');
+  check(pageShown('sprites-choose'), `The zip must reach the animation list, but the menu said "${status()}".`);
+  check(chooseText('choose-sub') === 'Test Mon · 5 extra animations', `Five usable extras must be counted, got "${chooseText('choose-sub')}".`);
   const ticked: string[] = names.filter((name: string): boolean => chooseBox(name).checked);
-  check(ticked.length === 4 && chooseText('choose-import') === 'Import 7', `Select all must stop when the limit is reached, got ${ticked.join()}.`);
+  check(ticked.length === 4 && chooseText('choose-import') === 'Import 7', `The first ticks must stop when the limit is reached, got ${ticked.join()}.`);
+  button('choose-all').click();
+  button('choose-all').click();
+  check(names.filter((name: string): boolean => chooseBox(name).checked).join() === ticked.join(), 'Select all must tick the same animations that fit.');
   const left: string = names.find((name: string): boolean => !chooseBox(name).checked)!;
   check(chooseBox(left).disabled && chooseBox(left).title === 'Over the 1 MB limit' && Number(/· (\d+) KB of 1024 KB/.exec(chooseText('choose-total'))![1]) <= 1024, 'The animation that does not fit must be locked and say why.');
   chooseBox(ticked[0]).click();
   check(!chooseBox(left).disabled, 'Unticking one animation must make room again.');
-  button('choose-back').click();
-  check(pageShown('sprites-prompt') && document.activeElement === button('import-choose'), 'Back must return to the prompt.');
-  button('import-everything').click();
+  chooseBox(ticked[0]).click();
+  check(chooseText('choose-import') === 'Import 7', 'Ticking it again must give the same count.');
+  button('choose-import').click();
   await until((): boolean => status() === 'Imported Test Mon. 1 extra animation skipped.');
   await deleteDatabase();
   return 'the chosen animations stay inside the 1 MB limit';
@@ -879,10 +900,8 @@ export async function verifyPopupWidth(): Promise<string> {
   const toastBox: DOMRect = toast().getBoundingClientRect();
   check(near(toastBox.width, expected) && near(toastBox.left, box.left) && near(toastBox.right, box.right), 'The toast must have the width and edges of the Sprites menu.');
   await sendFiles(await extraFiles());
-  await until((): boolean => pageShown('sprites-prompt'));
+  await until((): boolean => pageShown('sprites-choose'));
   const wide: boolean = popup().clientWidth - 24 >= 480;
-  check(columns('.prompt-actions') === (wide ? 2 : 1), `The prompt buttons must use ${wide ? 2 : 1} column(s).`);
-  button('import-choose').click();
   check(columns('#choose-list') === (wide ? 2 : 1), `The choose list must use ${wide ? 2 : 1} column(s).`);
   check(popup().scrollWidth <= popup().clientWidth && insidePopup(), 'The Sprites menu must not overflow sideways.');
   await closeSprites();

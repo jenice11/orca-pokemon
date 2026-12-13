@@ -23,7 +23,8 @@ function measure(animation: Pick<SpriteAnimation, 'path' | 'width' | 'height' | 
 // First frame of an animation, pixelated and centred in a square box of `size` px.
 // Only the opaque pixels of that frame are shown, so empty space in it does not push the sprite off centre. Pass `bounds` when they are already known.
 // Without them the whole frame shows until the sheet is measured, and stays whole if it cannot be read.
-export function createThumb(animation: Pick<SpriteAnimation, 'path' | 'width' | 'height' | 'columns' | 'row'>, size: number, bounds?: Bounds): HTMLSpanElement {
+// Pass `durations` (ms per frame) to loop through all the frames instead of showing the first one.
+export function createThumb(animation: Pick<SpriteAnimation, 'path' | 'width' | 'height' | 'columns' | 'row'>, size: number, bounds?: Bounds, durations?: number[]): HTMLSpanElement {
   const thumb: HTMLSpanElement = document.createElement('span');
   thumb.className = 'sprite-thumb';
   thumb.style.backgroundImage = `url("${animation.path}")`;
@@ -36,6 +37,18 @@ export function createThumb(animation: Pick<SpriteAnimation, 'path' | 'width' | 
     thumb.style.height = `${shownHeight * zoom}px`;
     thumb.style.backgroundSize = `${animation.width * animation.columns * zoom}px auto`;
     thumb.style.backgroundPosition = `${-shown.left * zoom}px ${-(animation.row * animation.height + shown.top) * zoom}px`;
+    const times: number[] = (durations ?? []).slice(0, animation.columns);
+    const total: number = times.reduce((sum: number, time: number): number => sum + time, 0);
+    for (const running of thumb.getAnimations()) running.cancel();
+    if (times.length < 2 || total <= 0) return;
+    let elapsed: number = 0;
+    const frames: Keyframe[] = times.map((time: number, index: number): Keyframe => {
+      const frame: Keyframe = { backgroundPosition: `${-(index * animation.width + shown.left) * zoom}px ${-(animation.row * animation.height + shown.top) * zoom}px`, offset: elapsed / total, easing: 'steps(1, end)' };
+      elapsed += time;
+      return frame;
+    });
+    frames.push({ ...frames[frames.length - 1], offset: 1 });
+    thumb.animate(frames, { duration: total, iterations: Infinity });
   };
   show(bounds ?? { left: 0, top: 0, right: animation.width, bottom: animation.height });
   if (!bounds) void measure(animation).then(show, (): void => {});

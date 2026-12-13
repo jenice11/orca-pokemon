@@ -103,19 +103,18 @@ Zip a sprite folder that holds `AnimData.xml` and its `*-Anim.png` sheets.
 
 ## Choosing what to import
 
-If the zip has animations besides Walk, Idle and Sleep, picking it opens a prompt before anything is stored:
+If the zip has animations besides Walk, Idle and Sleep, picking it opens the animation list before anything is stored. Every usable animation starts ticked, so pressing **Import** keeps everything, up to the 1 MB limit.
 
-- **Import everything** keeps every usable animation, up to the 1 MB limit. It is the one-step import.
-- **Choose animations…** opens a list with a thumbnail, frame count and size for each animation. Walk, Idle and Sleep are always kept. Every other animation starts unticked.
-  - **Select all** ticks every usable animation that still fits the 1 MB limit, and becomes **Clear**.
+- Each row has a thumbnail that plays the animation (it stays still while motion is paused or reduced), the frame count and the size. Walk, Idle and Sleep are always kept.
+  - **Clear** unticks every extra animation and becomes **Select all**, which ticks every usable animation that still fits the 1 MB limit.
   - The filter box hides rows by name. Ticks stay when rows are hidden.
   - An animation that cannot be used is locked and says why (for example "over 256 KB"). One that would pass the 1 MB limit is locked until you untick another.
   - The total shows what the sprite will use of the 1 MB.
-- The back arrow on the first card, **Cancel** in the animation list, or closing the menu stores nothing. The back arrow in the animation list only goes back one step.
+- The back arrow or closing the menu stores nothing.
 
 Only the animations you keep are stored. The zip itself, unchosen sheets and `AnimData.xml` are not. The zip is read once so the list can show thumbnails, and that copy is dropped when you leave the page.
 
-Importing the same zip with a different choice makes a separate sprite. The same choice again is already imported. A zip with nothing beyond Walk, Idle and Sleep imports at once with no prompt.
+Importing the same zip with a different choice makes a separate sprite. The same choice again is already imported. A zip with nothing beyond Walk, Idle and Sleep imports at once with no list.
 
 ## Managing imports
 
