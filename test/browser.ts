@@ -42,6 +42,12 @@ function chooseSpecies(query: string): void {
   (document.querySelector('#species-results button') as HTMLButtonElement).click();
 }
 function firstCard(): HTMLElement { return document.querySelector('.agent-card')!; }
+// Brightness 0 to 1 of a computed colour, which comes back as rgb() or as color(srgb …) when it was mixed.
+function brightness(color: string): number {
+  const mixed: RegExpMatchArray | null = color.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/);
+  const [red, green, blue]: number[] = (mixed ?? color.match(/rgba?\((\d+), (\d+), (\d+)/)!).slice(1, 4).map(Number);
+  return (0.2126 * red + 0.7152 * green + 0.0722 * blue) / (mixed ? 1 : 255);
+}
 async function refresh(): Promise<void> {
   await until((): boolean => !button('refresh').disabled);
   button('refresh').click();
@@ -134,7 +140,7 @@ export async function run(): Promise<string[]> {
   check(document.querySelector('.card-bottom') === null, 'Species controls must not reserve a bottom row on every card.');
   check(getComputedStyle(document.querySelector('.habitat')!).height === '72px', 'Agent cards must use the compact sprite area.');
   const dialogueStyle: CSSStyleDeclaration = getComputedStyle(liveDialogue);
-  check(dialogueStyle.fontSize === '11px' && liveDialogue.offsetHeight + parseFloat(dialogueStyle.marginTop) +
+  check(dialogueStyle.fontSize === '12px' && liveDialogue.offsetHeight + parseFloat(dialogueStyle.marginTop) +
     parseFloat(dialogueStyle.marginBottom) <= 40, 'Single-line dialogue must stay compact without shrinking text.');
   check(getComputedStyle(document.querySelector('main')!).padding === '12px' &&
     getComputedStyle(document.getElementById('agents')!).gap === '16px' &&
@@ -190,7 +196,7 @@ export async function run(): Promise<string[]> {
   const areaBounds: DOMRect = firstCard().querySelector('.sprite-area')!.getBoundingClientRect();
   const iconBounds: DOMRect = agentIcon.getBoundingClientRect();
   check(firstCard().querySelector('.identity p') === null, 'Agent type must not reserve a text row in the card header.');
-  check(Math.abs(iconBounds.right - (areaBounds.right - 12)) <= 1 && Math.abs(iconBounds.bottom - (areaBounds.bottom - 8)) <= 1, 'Agent icon must sit in the bottom-right of the sprite area.');
+  check(Math.abs(iconBounds.right - areaBounds.right) <= 1 && Math.abs(iconBounds.bottom - (areaBounds.bottom - 4)) <= 1, 'Agent icon must sit in the bottom-right of the sprite area.');
   const gripBounds: DOMRect = firstCard().querySelector('.drag-grip')!.getBoundingClientRect();
   const ballBounds: DOMRect = select().getBoundingClientRect();
   for (const bounds of [iconBounds, gripBounds, ballBounds]) {
@@ -298,11 +304,25 @@ export async function run(): Promise<string[]> {
       check(getComputedStyle(card.querySelector('.sprite')!).backgroundImage.includes('Sleep'), 'Done companions must use sleeping sprites.');
     }
     const dialogueStyle: CSSStyleDeclaration = getComputedStyle(card.querySelector('.companion-dialogue')!);
-    check(dialogueStyle.backgroundColor === 'rgb(32, 35, 42)', 'Dialogue must keep a dark background.');
-    check(dialogueStyle.boxShadow === 'none' && dialogueStyle.borderTopWidth === '1px' && dialogueStyle.borderTopLeftRadius === '6px' &&
-      parseFloat(dialogueStyle.borderTopLeftRadius) < parseFloat(getComputedStyle(card).borderTopLeftRadius), 'Dialogue must be a 1px hairline inset whose radius sits inside the card radius.');
+    check(dialogueStyle.borderTopWidth === '2px' && dialogueStyle.borderTopLeftRadius === '8px' && dialogueStyle.boxShadow.includes('inset') &&
+      parseFloat(dialogueStyle.borderTopLeftRadius) < parseFloat(getComputedStyle(card).borderTopLeftRadius), 'Dialogue must be a Ruby window: a 2px frame with an inner band, its radius inside the card radius.');
+    const grass: CSSStyleDeclaration = getComputedStyle(card.querySelector('.habitat')!);
+    const platform: CSSStyleDeclaration = getComputedStyle(card.querySelector('.ground')!);
+    check(grass.borderTopLeftRadius === '8px' && getComputedStyle(card.querySelector('.habitat')!, '::before').maskImage.includes('svg') &&
+      platform.borderTopLeftRadius === '50%' && platform.backgroundColor !== grass.backgroundColor, 'Each sprite must stand on a grass field with a platform under it.');
   }
   passed.push('four states render with animations and no horizontal overflow');
+
+  const windowDark: number = brightness(getComputedStyle(firstCard().querySelector('.companion-dialogue')!).backgroundColor);
+  const grassDark: number = brightness(getComputedStyle(firstCard().querySelector('.habitat')!).backgroundColor);
+  check(windowDark < 0.25 && grassDark < 0.35, 'A dark host must get dark windows and dim grass.');
+  const lightHost: Record<string, string> = { '--orca-background': '#f6f6f3', '--orca-foreground': '#1c1d22', '--orca-card': '#ffffff' };
+  for (const [name, value] of Object.entries(lightHost)) document.documentElement.style.setProperty(name, value);
+  check(brightness(getComputedStyle(firstCard().querySelector('.companion-dialogue')!).backgroundColor) > 0.85 &&
+    brightness(getComputedStyle(firstCard().querySelector('.habitat')!).backgroundColor) > 0.7, 'A light host must get light windows and soft grass.');
+  for (const name of Object.keys(lightHost)) document.documentElement.style.removeProperty(name);
+  check(document.fonts.size === 0 && getComputedStyle(document.body).fontFamily.includes('ui-rounded'), 'The round font must come from the system, with no font file loaded.');
+  passed.push('windows and grass follow a dark or light host with a system font');
 
   check(!firstCard().querySelector('details, summary'), 'Species picker must not use an actions menu.');
   check(POKEMON.some((species: Pokemon): boolean => select().title.includes(species.name)), 'Trigger must name the current species.');
@@ -334,16 +354,18 @@ export async function run(): Promise<string[]> {
   check(select().title.includes('Pikachu'), 'Species choice must survive refresh.');
   select().click();
   check(!document.getElementById('battle-menu')!.hidden, 'Poké Ball must open the battle commands first.');
-  check(getComputedStyle(document.getElementById('species-panel')!).backgroundColor === 'rgb(32, 35, 42)', 'Popup must use the dark palette.');
   const ballCard: CSSStyleDeclaration = getComputedStyle(document.getElementById('species-panel')!);
-  check(ballCard.borderTopLeftRadius === '16px' && ballCard.borderTopWidth === '1px' && !ballCard.fontFamily.includes('mono'),
-    'The Poké Ball menu must be a rounded card with a thin border, like the Sprites popup.');
+  check(brightness(ballCard.backgroundColor) < 0.25, 'Popup must use the dark palette in a dark host.');
+  check(ballCard.borderTopStyle === 'solid' && ballCard.borderTopWidth === '2px' && ballCard.borderTopLeftRadius === '8px' &&
+    ballCard.boxShadow.includes('inset') && !ballCard.fontFamily.includes('mono'), 'The Poké Ball menu must be a Ruby window: a 2px frame with an inner band and the round font.');
+  check(!document.getElementById('battle-prompt'), 'The menu must not show a "What will it do?" line.');
   for (const id of ['battle-fight', 'battle-pokemon']) {
-    check(parseFloat(getComputedStyle(button(id)).borderTopLeftRadius) >= button(id).getBoundingClientRect().height / 2 && button(id).scrollWidth <= button(id).clientWidth,
-      'Battle commands must be pills that hold their label.');
+    check(getComputedStyle(button(id)).borderTopColor === 'rgba(0, 0, 0, 0)' && button(id).scrollWidth <= button(id).clientWidth,
+      'Battle commands must be plain text in the window and hold their label.');
   }
   button('battle-fight').dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
   check(document.activeElement === button('battle-fight'), 'Hover must move the menu cursor.');
+  check(getComputedStyle(button('battle-fight'), '::before').content === '"▶"', 'The focused battle command must show the ▶ cursor.');
   button('battle-pokemon').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
   check(document.activeElement === button('battle-fight'), 'Arrow keys must move focus between battle commands.');
   button('battle-fight').click();

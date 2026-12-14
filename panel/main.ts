@@ -188,7 +188,6 @@ function toggleAgentDefault(owner: Companion, pokemon: Character): void {
 function renderSpecies(): void {
   const owner: Companion | undefined = speciesOwner;
   if (!owner) return;
-  element('battle-prompt').textContent = `What will ${owner.species.name} do?`;
   const optionFocused: boolean = speciesResults.contains(document.activeElement);
   speciesMatches = allCharacters().filter((character: Character): boolean => character.name.toLowerCase().includes(speciesSearch.value.trim().toLowerCase()));
   speciesIndex = Math.max(0, Math.min(speciesIndex, speciesMatches.length - 1));
@@ -268,7 +267,6 @@ function showBattlePage(page: 'menu' | 'species' | 'animations'): void {
   battleMenu.hidden = page !== 'menu';
   battleAnimations.hidden = page !== 'animations';
   battleSpecies.hidden = page !== 'species';
-  element('battle-prompt').textContent = `What will ${owner.species.name} do?`;
   if (page === 'animations') {
     renderAnimations();
     animSearch.focus({ preventScroll: true });

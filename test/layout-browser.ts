@@ -105,8 +105,8 @@ export async function run(): Promise<string[]> {
   const usageButtonBox: DOMRect = usage.getBoundingClientRect();
   check(usageCard.matches(':popover-open') && usageCard.querySelectorAll('h3').length === 3, 'The ? help must open as a card with three groups.');
   check(usageCard.innerText.length < 200, `The ? card must stay short, now ${usageCard.innerText.length} characters.`);
-  check(parseFloat(getComputedStyle(usageCard).borderTopLeftRadius) === 16 && usageBox.top >= usageButtonBox.bottom && usageBox.left >= 12 && innerWidth - usageBox.right >= 12 && usageBox.bottom <= innerHeight,
-    'The ? card must share the 16px corner of the other cards, sit below its button and stay inside the panel.');
+  check(parseFloat(getComputedStyle(usageCard).borderTopLeftRadius) === 12 && usageBox.top >= usageButtonBox.bottom && usageBox.left >= 12 && innerWidth - usageBox.right >= 12 && usageBox.bottom <= innerHeight,
+    'The ? card must share the 12px corner of the other Ruby windows, sit below its button and stay inside the panel.');
   check(getComputedStyle(usage).backgroundColor !== usageIdle, 'The ? button must look pressed while its card is open.');
   usageCard.hidePopover();
   for (const node of [view, element<HTMLElement>('#motion')]) {
@@ -114,7 +114,7 @@ export async function run(): Promise<string[]> {
     check(bounds.width === 28 && bounds.height === 28 && parseFloat(getComputedStyle(node).borderTopLeftRadius) >= 14, 'Toolbar icon buttons must be 28px circles.');
   }
   check(parseFloat(getComputedStyle(clear).borderTopLeftRadius) >= clear.getBoundingClientRect().height / 2, 'The clear chip must be a pill.');
-  check(parseFloat(getComputedStyle(popup).borderTopLeftRadius) === 16, 'The filter popup must use the same 16px card corner as the other popups.');
+  check(parseFloat(getComputedStyle(popup).borderTopLeftRadius) === 12, 'The filter popup must use the same 12px window corner as the other popups.');
   const toolbarBounds: DOMRect = toolbar.getBoundingClientRect();
   for (const node of [summary, clear, view, element<HTMLElement>('#motion')]) {
     const bounds: DOMRect = node.getBoundingClientRect();
