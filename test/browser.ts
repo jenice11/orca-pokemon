@@ -332,6 +332,9 @@ export async function run(): Promise<string[]> {
   const titleBounds: DOMRect = firstCard().querySelector('h2')!.getBoundingClientRect();
   (firstCard().querySelector('.habitat') as HTMLButtonElement).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
   check(document.activeElement === document.querySelector('#species-search'), 'Right-click must open search.');
+  const searchRing: CSSStyleDeclaration = getComputedStyle(document.querySelector('#species-search')!);
+  check(document.querySelector('#species-search')!.getBoundingClientRect().bottom + parseFloat(searchRing.outlineOffset) + parseFloat(searchRing.outlineWidth) <=
+    document.querySelector('#species-results')!.getBoundingClientRect().top, 'The search focus ring must not cover the first row.');
   check(Boolean(document.querySelector('#species-results [aria-selected="true"]')), 'Current species must be marked.');
   searchSpecies('NOT A POKEMON');
   check(!document.getElementById('species-empty')!.hidden && !document.querySelector('#species-results button'), 'No-match search must show an empty state.');

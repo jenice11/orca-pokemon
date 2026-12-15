@@ -96,6 +96,9 @@ main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding:
 #battle-save-status:empty { margin: -8px 0 0; }
 #species-panel:popover-open { display: flex; flex-direction: column; gap: 8px; }
 #species-search { width: 100%; min-height: 28px; box-sizing: border-box; font: inherit; font-size: 12px; padding: 4px 8px; background: var(--orca-secondary, #242730); color: inherit; border: 1px solid var(--orca-border, #363a43); border-radius: 4px; }
+/* The ring sits on the field's own border, with a gap below, so it never covers the first row. */
+#species-search { margin-bottom: 4px; }
+#species-search:focus-visible, #anim-search:focus-visible { outline-offset: -1px; }
 #species-results { min-height: 0; max-height: 180px; overflow-y: auto; }
 #species-results button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 4px 8px; border: 0; border-radius: 3px; font-size: 12px; }
 #species-results .species-row { display: flex; gap: 2px; align-items: stretch; }
