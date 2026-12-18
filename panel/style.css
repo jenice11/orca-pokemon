@@ -113,7 +113,8 @@ main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding:
 #species-empty { margin: 4px; font-size: 12px; }
 .identity h2 { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sprite-area { position: relative; margin: 8px 12px 0; }
-.agent-icon { position: absolute; right: 0; bottom: 4px; width: 24px; min-height: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: none; background: transparent; color: var(--orca-foreground, #e8e8ed); }
+/* A card-coloured disc keeps each brand mark readable on top of the hills. */
+.agent-icon { position: absolute; right: 0; bottom: 4px; width: 24px; min-height: 24px; height: 24px; display: grid; place-items: center; padding: 2px; border: none; border-radius: 50%; background: var(--orca-card, #20232a) content-box; color: var(--orca-foreground, #e8e8ed); }
 .agent-icon::before { content: '>_'; display: block; width: 16px; height: 16px; font: 11px/16px ui-monospace, monospace; }
 .agent-icon[data-agent="claude"] { --agent-mark: url('../assets/agents/claude.svg'); color: #d97757; }
 .agent-icon[data-agent="codex"] { --agent-mark: url('../assets/agents/codex.svg'); }
@@ -146,11 +147,11 @@ main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding:
 @keyframes agent-working { to { transform: rotate(360deg); } }
 .paused .state { animation: none; }
 @media (prefers-reduced-motion: reduce) { .state { animation: none !important; } }
-/* Ruby's battle grass, mixed from the card colour: dim green in a dark host, soft green in a light one. */
-.habitat { --grass: color-mix(in srgb, #5aa84a 30%, var(--orca-card, #20232a)); --tuft: color-mix(in srgb, var(--orca-foreground, #e8e8ed) 10%, var(--grass)); --platform: color-mix(in srgb, #8fd070 34%, var(--orca-card, #20232a)); --rim: color-mix(in srgb, #2f6b2a 40%, var(--orca-card, #20232a)); position: relative; height: 72px; display: block; width: 100%; padding: 0; border: none; border-radius: 8px; background: var(--grass); overflow: hidden; }
-button.habitat:hover { --grass: color-mix(in srgb, #5aa84a 38%, var(--orca-card, #20232a)); background: var(--grass); }
-/* The blades are one small mask tile, so they take the tuft colour and no image file is needed. */
-.habitat::before { content: ""; position: absolute; inset: 0; background: var(--tuft); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='12'%3E%3Cpath d='M2 10 1 6M3.5 10 3.5 4M5 10 6 6M10 5 9 2M11.5 5 11.5 1M13 5 14 2' stroke='%23000' stroke-width='1.5' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") 0 0 / 16px 12px repeat; }
+/* A blue sky with two rows of hills behind a fresh green patch, all mixed from the card colour. */
+.habitat { --sky: color-mix(in srgb, #5d8fd0 46%, var(--orca-card, #20232a)); --hill: color-mix(in srgb, #1f6b55 54%, var(--orca-card, #20232a)); --platform: color-mix(in srgb, #8fd070 70%, var(--orca-card, #20232a)); --rim: color-mix(in srgb, #2f6b2a 80%, var(--orca-card, #20232a)); position: relative; height: 72px; display: block; width: 100%; padding: 0; border: none; border-radius: 8px; background: var(--sky); overflow: hidden; }
+button.habitat:hover { --sky: color-mix(in srgb, #5d8fd0 54%, var(--orca-card, #20232a)); background: var(--sky); }
+/* One small mask holds both rows: the far one is half see-through, so one colour gives two tones. */
+.habitat::before { content: ""; position: absolute; inset: 0; background: var(--hill); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 270 72' preserveAspectRatio='none'%3E%3Cpath opacity='.5' d='M0 44C24 26 62 24 96 42C128 18 178 12 214 34C232 26 254 26 270 34V72H0Z'/%3E%3Cpath d='M0 56C34 40 78 42 118 56C160 44 214 40 270 54V72H0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
 .ground { position: absolute; left: 0; right: 0; bottom: 4px; width: min(160px, calc(100% - 24px)); height: 20px; margin-inline: auto; border-radius: 50%; background: var(--platform); box-shadow: 0 2px 0 var(--rim); }
 .actor { position: absolute; left: 50%; bottom: 14px; width: 90px; height: 50px; margin-left: -45px; display: flex; align-items: flex-end; justify-content: center; }
 .sprite { flex-shrink: 0; image-rendering: pixelated; background-repeat: no-repeat; }
@@ -180,7 +181,7 @@ button.habitat:hover { --grass: color-mix(in srgb, #5aa84a 38%, var(--orca-card,
 select { min-width: 0; max-width: 70%; font-size: 11px; padding: 4px 8px; }
 .empty { text-align: center; padding: 48px 12px; color: var(--orca-muted-foreground, #acb0bb); }
 .empty h2 { font-size: 15px; color: var(--orca-foreground, #e8e8ed); }
-/* An empty crew shows the card's own grass with a ball waiting on the platform. */
+/* An empty crew shows the card's own hills with a ball waiting on the platform. */
 .empty .habitat { margin-bottom: 16px; }
 .empty .pokeball { position: absolute; left: calc(50% - 8px); bottom: 14px; }
 #error, .notice { font-size: 11px; border: 1px solid var(--orca-border, #363a43); border-radius: 6px; padding: 12px; overflow-wrap: anywhere; }

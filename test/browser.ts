@@ -311,24 +311,26 @@ export async function run(): Promise<string[]> {
     } else {
       check(dialogueStyle.borderTopColor === 'rgba(0, 0, 0, 0)' && dialogueStyle.boxShadow === 'none', 'Only a blocked companion gets the window.');
     }
-    const grass: CSSStyleDeclaration = getComputedStyle(card.querySelector('.habitat')!);
+    const field: CSSStyleDeclaration = getComputedStyle(card.querySelector('.habitat')!);
     const platform: CSSStyleDeclaration = getComputedStyle(card.querySelector('.ground')!);
-    check(grass.borderTopLeftRadius === '8px' && getComputedStyle(card.querySelector('.habitat')!, '::before').maskImage.includes('svg') &&
-      platform.borderTopLeftRadius === '50%' && platform.backgroundColor !== grass.backgroundColor, 'Each sprite must stand on a grass field with a platform under it.');
+    const [red, green, blue]: number[] = platform.backgroundColor.match(/[\d.]+/g)!.map(Number);
+    const hills: CSSStyleDeclaration = getComputedStyle(card.querySelector('.habitat')!, '::before');
+    check(field.borderTopLeftRadius === '8px' && hills.maskImage.includes('svg') && hills.backgroundColor !== field.backgroundColor &&
+      platform.borderTopLeftRadius === '50%' && green > red && green > blue, 'Each sprite must stand on a green platform with hills behind it.');
   }
   passed.push('four states render with animations and no horizontal overflow');
 
   const blockedLine: HTMLElement = document.querySelector('.agent-card[data-state="blocked"] .companion-dialogue')!;
   const windowDark: number = brightness(getComputedStyle(blockedLine).backgroundColor);
-  const grassDark: number = brightness(getComputedStyle(firstCard().querySelector('.habitat')!).backgroundColor);
-  check(windowDark < 0.25 && grassDark < 0.35, 'A dark host must get dark windows and dim grass.');
+  const fieldDark: number = brightness(getComputedStyle(firstCard().querySelector('.habitat')!).backgroundColor);
+  check(windowDark < 0.25 && fieldDark < 0.35, 'A dark host must get dark windows and a dim field.');
   const lightHost: Record<string, string> = { '--orca-background': '#f6f6f3', '--orca-foreground': '#1c1d22', '--orca-card': '#ffffff' };
   for (const [name, value] of Object.entries(lightHost)) document.documentElement.style.setProperty(name, value);
   check(brightness(getComputedStyle(blockedLine).backgroundColor) > 0.85 &&
-    brightness(getComputedStyle(firstCard().querySelector('.habitat')!).backgroundColor) > 0.7, 'A light host must get light windows and soft grass.');
+    brightness(getComputedStyle(firstCard().querySelector('.habitat')!).backgroundColor) > 0.7, 'A light host must get light windows and a soft field.');
   for (const name of Object.keys(lightHost)) document.documentElement.style.removeProperty(name);
   check(document.fonts.size === 0 && getComputedStyle(document.body).fontFamily.includes('ui-rounded'), 'The round font must come from the system, with no font file loaded.');
-  passed.push('windows and grass follow a dark or light host with a system font');
+  passed.push('windows and fields follow a dark or light host with a system font');
 
   check(!firstCard().querySelector('details, summary'), 'Species picker must not use an actions menu.');
   check(POKEMON.some((species: Pokemon): boolean => select().title.includes(species.name)), 'Trigger must name the current species.');
