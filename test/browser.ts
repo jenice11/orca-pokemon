@@ -159,11 +159,12 @@ export async function run(): Promise<string[]> {
   const summaryControl: HTMLElement = document.getElementById('summary')!;
   const sortControl: HTMLSelectElement = document.getElementById('agent-sort') as HTMLSelectElement;
   const originalSummary: string = summaryControl.textContent!;
+  check(originalSummary === '4 companions · 1 needs help', `The summary must name a blocked companion the way its card does, got ${originalSummary}.`);
   const originalSort: string = sortControl.value;
   check(document.getElementById('view-options')!.contains(sortControl) && sortControl.getClientRects().length === 0,
     'Sort options must live in the closed popover, not reserve toolbar space.');
   try {
-    for (const message of ['2 companions · live', '4 companions · 1 needs you', '100 companions · stale']) {
+    for (const message of ['2 companions', '4 companions · 1 needs help', '100 companions · stale']) {
       summaryControl.textContent = message;
       for (const mode of ['manual', 'attention', 'name']) {
         sortControl.value = mode;
@@ -304,8 +305,12 @@ export async function run(): Promise<string[]> {
       check(getComputedStyle(card.querySelector('.sprite')!).backgroundImage.includes('Sleep'), 'Done companions must use sleeping sprites.');
     }
     const dialogueStyle: CSSStyleDeclaration = getComputedStyle(card.querySelector('.companion-dialogue')!);
-    check(dialogueStyle.borderTopWidth === '2px' && dialogueStyle.borderTopLeftRadius === '8px' && dialogueStyle.boxShadow.includes('inset') &&
-      parseFloat(dialogueStyle.borderTopLeftRadius) < parseFloat(getComputedStyle(card).borderTopLeftRadius), 'Dialogue must be a Ruby window: a 2px frame with an inner band, its radius inside the card radius.');
+    if (card.dataset.state === 'blocked') {
+      check(dialogueStyle.borderTopWidth === '2px' && dialogueStyle.borderTopLeftRadius === '8px' && dialogueStyle.boxShadow.includes('inset') &&
+        parseFloat(dialogueStyle.borderTopLeftRadius) < parseFloat(getComputedStyle(card).borderTopLeftRadius), 'A blocked line must be a Ruby window: a 2px frame with an inner band, its radius inside the card radius.');
+    } else {
+      check(dialogueStyle.borderTopColor === 'rgba(0, 0, 0, 0)' && dialogueStyle.boxShadow === 'none', 'Only a blocked companion gets the window.');
+    }
     const grass: CSSStyleDeclaration = getComputedStyle(card.querySelector('.habitat')!);
     const platform: CSSStyleDeclaration = getComputedStyle(card.querySelector('.ground')!);
     check(grass.borderTopLeftRadius === '8px' && getComputedStyle(card.querySelector('.habitat')!, '::before').maskImage.includes('svg') &&
@@ -313,12 +318,13 @@ export async function run(): Promise<string[]> {
   }
   passed.push('four states render with animations and no horizontal overflow');
 
-  const windowDark: number = brightness(getComputedStyle(firstCard().querySelector('.companion-dialogue')!).backgroundColor);
+  const blockedLine: HTMLElement = document.querySelector('.agent-card[data-state="blocked"] .companion-dialogue')!;
+  const windowDark: number = brightness(getComputedStyle(blockedLine).backgroundColor);
   const grassDark: number = brightness(getComputedStyle(firstCard().querySelector('.habitat')!).backgroundColor);
   check(windowDark < 0.25 && grassDark < 0.35, 'A dark host must get dark windows and dim grass.');
   const lightHost: Record<string, string> = { '--orca-background': '#f6f6f3', '--orca-foreground': '#1c1d22', '--orca-card': '#ffffff' };
   for (const [name, value] of Object.entries(lightHost)) document.documentElement.style.setProperty(name, value);
-  check(brightness(getComputedStyle(firstCard().querySelector('.companion-dialogue')!).backgroundColor) > 0.85 &&
+  check(brightness(getComputedStyle(blockedLine).backgroundColor) > 0.85 &&
     brightness(getComputedStyle(firstCard().querySelector('.habitat')!).backgroundColor) > 0.7, 'A light host must get light windows and soft grass.');
   for (const name of Object.keys(lightHost)) document.documentElement.style.removeProperty(name);
   check(document.fonts.size === 0 && getComputedStyle(document.body).fontFamily.includes('ui-rounded'), 'The round font must come from the system, with no font file loaded.');
@@ -699,6 +705,8 @@ export async function run(): Promise<string[]> {
   fixture.agents = [];
   await refresh();
   check(!document.getElementById('empty')!.hidden && document.querySelectorAll('.agent-card').length === 0, 'Empty crew must show empty state.');
+  const emptyBall: DOMRect = document.querySelector('#empty .habitat[aria-hidden="true"] .pokeball')!.getBoundingClientRect();
+  check(emptyBall.width === 16 && emptyBall.height === 16, 'Empty crew must show the Poké Ball on the grass.');
   passed.push('empty roster removes old cards');
   return passed;
 }

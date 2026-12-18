@@ -111,7 +111,7 @@ export async function run(): Promise<string[]> {
   usageCard.hidePopover();
   for (const node of [view, element<HTMLElement>('#motion')]) {
     const bounds: DOMRect = node.getBoundingClientRect();
-    check(bounds.width === 28 && bounds.height === 28 && parseFloat(getComputedStyle(node).borderTopLeftRadius) >= 14, 'Toolbar icon buttons must be 28px circles.');
+    check(bounds.width === 32 && bounds.height === 32 && parseFloat(getComputedStyle(node).borderTopLeftRadius) >= 16, 'Toolbar icon buttons must be 32px circles, like the header ones.');
   }
   check(parseFloat(getComputedStyle(clear).borderTopLeftRadius) >= clear.getBoundingClientRect().height / 2, 'The clear chip must be a pill.');
   check(parseFloat(getComputedStyle(popup).borderTopLeftRadius) === 12, 'The filter popup must use the same 12px window corner as the other popups.');

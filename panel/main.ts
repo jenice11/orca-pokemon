@@ -98,7 +98,7 @@ const companions: Map<string, Companion> = new Map<string, Companion>();
 const projects: Map<string, ProjectGroup> = new Map();
 const reducedMotion: MediaQueryList = matchMedia('(prefers-reduced-motion: reduce)');
 const labels: Record<AgentRow['state'], string> = {
-  working: 'Working', blocked: 'Needs you', waiting: 'Waiting', done: 'Done', unknown: 'Unknown'
+  working: 'Working', blocked: 'Needs help', waiting: 'Waiting', done: 'Done', unknown: 'Unknown'
 };
 let paused: boolean = reducedMotion.matches;
 let refreshing: boolean = false;
@@ -1101,7 +1101,7 @@ function updateVisibility(): void {
   viewButton.title = `Filter and sort agents: ${filterSelect.selectedOptions[0].textContent}, ${sortSelect.selectedOptions[0].textContent}`;
   const blocked: number = [...companions.values()].filter((companion: Companion): boolean => companion.row.state === 'blocked').length;
   const count: string = statusFilter === 'all' ? String(companions.size) : `${visible}/${companions.size}`;
-  const message: string = `${count} companion${companions.size === 1 ? '' : 's'}${rosterStale ? ' · stale' : statusFilter !== 'all' ? '' : blocked ? ` · ${blocked} need${blocked === 1 ? 's' : ''} you` : ' · live'}`;
+  const message: string = `${count} companion${companions.size === 1 ? '' : 's'}${rosterStale ? ' · stale' : statusFilter !== 'all' ? '' : blocked ? ` · ${blocked} need${blocked === 1 ? 's' : ''} help` : ''}`;
   if (summary.textContent !== message) summary.textContent = message;
 }
 
