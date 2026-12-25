@@ -138,10 +138,20 @@ export async function run(): Promise<string[]> {
   } else check(document.getAnimations().length >= 4, 'Sprite and status animations must run.');
   check(document.documentElement.scrollWidth <= innerWidth, 'Panel must not overflow horizontally.');
   check(document.querySelector('.card-bottom') === null, 'Species controls must not reserve a bottom row on every card.');
-  check(getComputedStyle(document.querySelector('.habitat')!).height === '72px', 'Agent cards must use the compact sprite area.');
+  const scene: HTMLElement = firstCard().querySelector('.habitat')!;
+  const actorSpace: HTMLElement = firstCard().querySelector('.actor')!;
+  check(scene.offsetHeight === 100, 'Each sprite must have a 100px scene with room for its line.');
   const dialogueStyle: CSSStyleDeclaration = getComputedStyle(liveDialogue);
-  check(dialogueStyle.fontSize === '12px' && liveDialogue.offsetHeight + parseFloat(dialogueStyle.marginTop) +
-    parseFloat(dialogueStyle.marginBottom) <= 40, 'Single-line dialogue must stay compact without shrinking text.');
+  check(dialogueStyle.fontSize === '11px' && liveDialogue.offsetHeight === 24 && dialogueStyle.pointerEvents === 'none', 'A short line must be a one-line bubble that lets clicks reach the scene.');
+  const spoken: string = liveDialogue.textContent!;
+  for (const line of [spoken, 'An unusually long imported companion name that is done and rests']) {
+    liveDialogue.textContent = line;
+    const bubble: DOMRect = liveDialogue.getBoundingClientRect();
+    const field: DOMRect = scene.getBoundingClientRect();
+    check(bubble.top >= field.top && bubble.left >= field.left && bubble.right <= field.right && bubble.bottom - field.top <= actorSpace.offsetTop,
+      `The bubble must stay inside the scene and above the sprite: ${line}`);
+  }
+  liveDialogue.textContent = spoken;
   check(getComputedStyle(document.querySelector('main')!).padding === '12px' &&
     getComputedStyle(document.getElementById('agents')!).gap === '16px' &&
     getComputedStyle(document.querySelector('.project-agents')!).gap === '8px', 'Roster padding and gaps must preserve panel space.');
@@ -305,12 +315,9 @@ export async function run(): Promise<string[]> {
       check(getComputedStyle(card.querySelector('.sprite')!).backgroundImage.includes('Sleep'), 'Done companions must use sleeping sprites.');
     }
     const dialogueStyle: CSSStyleDeclaration = getComputedStyle(card.querySelector('.companion-dialogue')!);
-    if (card.dataset.state === 'blocked') {
-      check(dialogueStyle.borderTopWidth === '2px' && dialogueStyle.borderTopLeftRadius === '8px' && dialogueStyle.boxShadow.includes('inset') &&
-        parseFloat(dialogueStyle.borderTopLeftRadius) < parseFloat(getComputedStyle(card).borderTopLeftRadius), 'A blocked line must be a Ruby window: a 2px frame with an inner band, its radius inside the card radius.');
-    } else {
-      check(dialogueStyle.borderTopColor === 'rgba(0, 0, 0, 0)' && dialogueStyle.boxShadow === 'none', 'Only a blocked companion gets the window.');
-    }
+    const [edgeRed, edgeGreen, edgeBlue]: number[] = dialogueStyle.borderTopColor.match(/[\d.]+/g)!.map(Number);
+    check(dialogueStyle.borderTopWidth === '2px' && dialogueStyle.borderTopLeftRadius === '8px', 'Every line must sit in a rounded bubble.');
+    check((card.dataset.state === 'blocked') === (edgeRed > edgeGreen + 40 && edgeRed > edgeBlue + 40 && dialogueStyle.fontWeight === '600'), 'Only a blocked bubble gets the heavy red edge.');
     const field: CSSStyleDeclaration = getComputedStyle(card.querySelector('.habitat')!);
     const platform: CSSStyleDeclaration = getComputedStyle(card.querySelector('.ground')!);
     const [red, green, blue]: number[] = platform.backgroundColor.match(/[\d.]+/g)!.map(Number);
@@ -323,11 +330,11 @@ export async function run(): Promise<string[]> {
   const blockedLine: HTMLElement = document.querySelector('.agent-card[data-state="blocked"] .companion-dialogue')!;
   const windowDark: number = brightness(getComputedStyle(blockedLine).backgroundColor);
   const fieldDark: number = brightness(getComputedStyle(firstCard().querySelector('.habitat')!).backgroundColor);
-  check(windowDark < 0.25 && fieldDark < 0.35, 'A dark host must get dark windows and a dim field.');
+  check(windowDark < 0.25 && fieldDark < 0.35, 'A dark host must get dark bubbles and a dim field.');
   const lightHost: Record<string, string> = { '--orca-background': '#f6f6f3', '--orca-foreground': '#1c1d22', '--orca-card': '#ffffff' };
   for (const [name, value] of Object.entries(lightHost)) document.documentElement.style.setProperty(name, value);
   check(brightness(getComputedStyle(blockedLine).backgroundColor) > 0.85 &&
-    brightness(getComputedStyle(firstCard().querySelector('.habitat')!).backgroundColor) > 0.7, 'A light host must get light windows and a soft field.');
+    brightness(getComputedStyle(firstCard().querySelector('.habitat')!).backgroundColor) > 0.7, 'A light host must get light bubbles and a soft field.');
   for (const name of Object.keys(lightHost)) document.documentElement.style.removeProperty(name);
   check(document.fonts.size === 0 && getComputedStyle(document.body).fontFamily.includes('ui-rounded'), 'The round font must come from the system, with no font file loaded.');
   passed.push('windows and fields follow a dark or light host with a system font');

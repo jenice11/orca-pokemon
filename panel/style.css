@@ -3,9 +3,9 @@
 * { box-sizing: border-box; }
 /* Pokémon Ruby windows: a 2px slate frame with an inner band, mixed from the host's own colours so a dark host stays dark and a light host stays light. */
 body { margin: 0; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; font: 13px/1.5 var(--font-round); color: var(--orca-foreground, #e8e8ed); background: var(--orca-background, #17191e); --win-bg: color-mix(in srgb, var(--orca-foreground, #e8e8ed) 4%, var(--orca-card, #20232a)); --win-line: color-mix(in srgb, var(--orca-foreground, #e8e8ed) 45%, #6b7fa3); --win-band: color-mix(in srgb, #6b7fa3 35%, var(--win-bg)); --win-cursor: var(--orca-destructive, #ff9595); --control-radius: calc(var(--orca-radius, .625rem) * .8); }
-[data-state="blocked"] .companion-dialogue, #species-panel, #view-options, #credits-popup, #sprites-popup, #sprites-help, #usage-tooltip, #sprite-menu, #sprites-toast, .audio-consent { border: 2px solid var(--win-line); border-radius: 12px; background: var(--win-bg); box-shadow: inset 0 0 0 2px var(--win-band); }
+#species-panel, #view-options, #credits-popup, #sprites-popup, #sprites-help, #usage-tooltip, #sprite-menu, #sprites-toast, .audio-consent { border: 2px solid var(--win-line); border-radius: 12px; background: var(--win-bg); box-shadow: inset 0 0 0 2px var(--win-band); }
 #view-options, #credits-popup, #sprites-popup, #sprites-help, #usage-tooltip, #sprite-menu, #sprites-toast { box-shadow: inset 0 0 0 2px var(--win-band), 0 6px 20px #0006; }
-[data-state="blocked"] .companion-dialogue, #species-panel, #sprite-menu { border-radius: 8px; }
+#species-panel, #sprite-menu { border-radius: 8px; }
 /* The red ▶ cursor marks the row under the pointer or keyboard in every list. */
 #species-results [role="option"], #anim-list button, #sprites-popup #sprite-menu button { position: relative; }
 #species-results [role="option"], #anim-list [role="option"] { padding-left: 16px; }
@@ -112,7 +112,7 @@ main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding:
 #species-results [aria-disabled="true"] { opacity: .55; cursor: wait; }
 #species-empty { margin: 4px; font-size: 12px; }
 .identity h2 { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sprite-area { position: relative; margin: 8px 12px 0; }
+.sprite-area { position: relative; display: grid; margin: 8px 12px 12px; }
 /* A card-coloured disc keeps each brand mark readable on top of the hills. */
 .agent-icon { position: absolute; right: 0; bottom: 4px; width: 24px; min-height: 24px; height: 24px; display: grid; place-items: center; padding: 2px; border: none; border-radius: 50%; background: var(--orca-card, #20232a) content-box; color: var(--orca-foreground, #e8e8ed); }
 .agent-icon::before { content: '>_'; display: block; width: 16px; height: 16px; font: 11px/16px ui-monospace, monospace; }
@@ -148,21 +148,18 @@ main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding:
 .paused .state { animation: none; }
 @media (prefers-reduced-motion: reduce) { .state { animation: none !important; } }
 /* A blue sky with two rows of hills behind a fresh green patch, all mixed from the card colour. */
-.habitat { --sky: color-mix(in srgb, #5d8fd0 46%, var(--orca-card, #20232a)); --hill: color-mix(in srgb, #1f6b55 54%, var(--orca-card, #20232a)); --platform: color-mix(in srgb, #8fd070 70%, var(--orca-card, #20232a)); --rim: color-mix(in srgb, #2f6b2a 80%, var(--orca-card, #20232a)); position: relative; height: 72px; display: block; width: 100%; padding: 0; border: none; border-radius: 8px; background: var(--sky); overflow: hidden; }
+.habitat { --sky: color-mix(in srgb, #5d8fd0 46%, var(--orca-card, #20232a)); --hill: color-mix(in srgb, #1f6b55 54%, var(--orca-card, #20232a)); --platform: color-mix(in srgb, #8fd070 70%, var(--orca-card, #20232a)); --rim: color-mix(in srgb, #2f6b2a 80%, var(--orca-card, #20232a)); position: relative; grid-area: 1 / 1; min-height: 100px; display: block; width: 100%; padding: 0; border: none; border-radius: 8px; background: var(--sky); overflow: hidden; }
 button.habitat:hover { --sky: color-mix(in srgb, #5d8fd0 54%, var(--orca-card, #20232a)); background: var(--sky); }
 /* One small mask holds both rows: the far one is half see-through, so one colour gives two tones. */
-.habitat::before { content: ""; position: absolute; inset: 0; background: var(--hill); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 270 72' preserveAspectRatio='none'%3E%3Cpath opacity='.5' d='M0 44C24 26 62 24 96 42C128 18 178 12 214 34C232 26 254 26 270 34V72H0Z'/%3E%3Cpath d='M0 56C34 40 78 42 118 56C160 44 214 40 270 54V72H0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
-.ground { position: absolute; left: 0; right: 0; bottom: 4px; width: min(160px, calc(100% - 24px)); height: 20px; margin-inline: auto; border-radius: 50%; background: var(--platform); box-shadow: 0 2px 0 var(--rim); }
-.actor { position: absolute; left: 50%; bottom: 14px; width: 90px; height: 50px; margin-left: -45px; display: flex; align-items: flex-end; justify-content: center; }
+.habitat::before { content: ""; position: absolute; inset: 0; background: var(--hill); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 270 72' preserveAspectRatio='none'%3E%3Cpath opacity='.5' d='M0 44C24 26 62 24 96 42C128 18 178 12 214 34C232 26 254 26 270 34V72H0Z'/%3E%3Cpath d='M0 56C34 40 78 42 118 56C160 44 214 40 270 54V72H0Z'/%3E%3C/svg%3E") 0 100% / 100% 72px no-repeat; }
+.ground { position: absolute; left: 0; right: 0; bottom: 8px; width: min(160px, calc(100% - 24px)); height: 20px; margin-inline: auto; border-radius: 50%; background: var(--platform); box-shadow: 0 2px 0 var(--rim); }
+.actor { position: absolute; left: 50%; bottom: 18px; width: 90px; height: 50px; margin-left: -45px; display: flex; align-items: flex-end; justify-content: center; }
 .sprite { flex-shrink: 0; image-rendering: pixelated; background-repeat: no-repeat; }
-.signal { position: absolute; top: 8px; left: calc(50% + 35px); font: 600 14px ui-monospace, monospace; color: var(--orca-muted-foreground, #acb0bb); }
-.signal:not(:empty) { min-width: 20px; height: 18px; padding: 0 2px; background: var(--orca-card, #20232a); box-shadow: 2px 0 currentColor, -2px 0 currentColor, 0 2px currentColor, 0 -2px currentColor; line-height: 18px; text-align: center; }
-.signal:not(:empty)::after { content: ""; position: absolute; left: 2px; bottom: -6px; width: 4px; height: 4px; background: currentColor; box-shadow: 2px -2px currentColor; }
-/* Only a blocked companion speaks in a window. The others say their line as quiet text in the same space, so nothing moves. */
-.companion-dialogue { margin: 4px 12px 8px; padding: 4px 12px; border: 2px solid transparent; font-size: 12px; line-height: 16px; color: var(--orca-muted-foreground, #acb0bb); overflow-wrap: anywhere; }
-[data-state="blocked"] .companion-dialogue { color: var(--orca-foreground, #e8e8ed); font-weight: 600; text-shadow: 1px 1px 0 var(--orca-background, #17191e); }
-/* The empty alternative text keeps a screen reader from naming the cursor in this live line. */
-[data-state="blocked"] .companion-dialogue::before { content: "▶" / ""; margin-right: 8px; font-size: 11px; color: var(--win-cursor); text-shadow: none; }
+/* Each companion says its line in a bubble in the sky. The bottom margin is the sprite's space, so a long line grows the scene instead of covering the sprite. */
+.companion-dialogue { position: relative; z-index: 1; grid-area: 1 / 1; place-self: start center; margin: 4px 20px 72px; padding: 2px 8px; border: 2px solid var(--orca-foreground, #e8e8ed); border-radius: 8px; background: var(--orca-card, #20232a); font-size: 11px; line-height: 16px; text-align: center; overflow-wrap: anywhere; pointer-events: none; }
+.companion-dialogue::after { content: ""; position: absolute; top: 100%; left: calc(50% - 4px); border: 4px solid transparent; border-bottom: 0; border-top-color: var(--orca-foreground, #e8e8ed); }
+[data-state="blocked"] .companion-dialogue { border-color: var(--win-cursor); font-weight: 600; box-shadow: inset 0 0 0 2px var(--win-band); }
+[data-state="blocked"] .companion-dialogue::after { border-top-color: var(--win-cursor); }
 .state-pop { animation: state-pop .28s steps(4); }
 @keyframes state-pop { 0% { scale: .6; } 65% { scale: 1.2; } 100% { scale: 1; } }
 .paused .state-pop { animation: none !important; }
@@ -171,7 +168,6 @@ button.habitat:hover { --sky: color-mix(in srgb, #5d8fd0 54%, var(--orca-card, #
 @keyframes selection-hop { 0%, 100% { translate: 0 0; } 50% { translate: 0 -6px; } }
 .paused .selection-hop { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .selection-hop { animation: none !important; } }
-[data-state="blocked"] .signal { color: var(--orca-destructive, #ff9595); }
 [data-state="working"] .actor { animation: patrol 5s ease-in-out infinite alternate; }
 [data-state="working"] .actor:has(.sprite[data-turning="true"]) { animation: none; }
 [data-state="working"] .actor:has(.sprite[data-tumbling="true"]) { animation: none; }
@@ -182,8 +178,8 @@ select { min-width: 0; max-width: 70%; font-size: 11px; padding: 4px 8px; }
 .empty { text-align: center; padding: 48px 12px; color: var(--orca-muted-foreground, #acb0bb); }
 .empty h2 { font-size: 15px; color: var(--orca-foreground, #e8e8ed); }
 /* An empty crew shows the card's own hills with a ball waiting on the platform. */
-.empty .habitat { margin-bottom: 16px; }
-.empty .pokeball { position: absolute; left: calc(50% - 8px); bottom: 14px; }
+.empty .habitat { min-height: 72px; margin-bottom: 16px; }
+.empty .pokeball { position: absolute; left: calc(50% - 8px); bottom: 18px; }
 #error, .notice { font-size: 11px; border: 1px solid var(--orca-border, #363a43); border-radius: 6px; padding: 12px; overflow-wrap: anywhere; }
 #error { color: var(--orca-destructive, #ff9595); }
 footer { margin: 0 16px; border-top: 1px solid var(--orca-border, #363a43); padding: 12px 0 20px; font-size: 12px; color: var(--orca-muted-foreground, #acb0bb); }

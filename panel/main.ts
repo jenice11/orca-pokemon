@@ -25,7 +25,6 @@ interface Companion {
   status: HTMLElement;
   dialogue: HTMLElement;
   focus: HTMLButtonElement;
-  signal: HTMLElement;
   select: HTMLButtonElement;
   grip: HTMLButtonElement;
   sprite: HTMLElement;
@@ -875,7 +874,7 @@ function updateMotion(): void {
   for (const companion of companions.values()) {
     if (paused || reducedMotion.matches) {
       companion.focus.classList.remove('selection-hop');
-      companion.signal.classList.remove('state-pop');
+      companion.dialogue.classList.remove('state-pop');
     }
     animateSprite(companion);
   }
@@ -927,7 +926,7 @@ function createCompanion(row: AgentRow, storageKey: string): Companion {
   card.className = 'agent-card';
   card.dataset.orderKey = storageKey;
   // This is constant markup. Agent names and all host data use textContent below.
-  card.innerHTML = '<div class="card-top"><button class="drag-grip" type="button" disabled title="Drag to rearrange, or use Arrow Up and Arrow Down">' + GRIP_ICON + '</button><div class="identity"><h2></h2></div><span class="state"><span class="state-label"></span></span></div><div class="sprite-area"><button type="button" class="habitat"><span class="ground" aria-hidden="true"></span><span class="actor" aria-hidden="true"><span class="sprite"></span></span><span class="signal" aria-hidden="true"></span></button><button type="button" class="agent-icon" data-agent="unknown"></button><button type="button" class="species-control species-picker" aria-haspopup="dialog" aria-expanded="false" aria-controls="species-panel" title="Change Pokémon"><span class="pokeball" aria-hidden="true"></span></button></div>';
+  card.innerHTML = '<div class="card-top"><button class="drag-grip" type="button" disabled title="Drag to rearrange, or use Arrow Up and Arrow Down">' + GRIP_ICON + '</button><div class="identity"><h2></h2></div><span class="state"><span class="state-label"></span></span></div><div class="sprite-area"><button type="button" class="habitat"><span class="ground" aria-hidden="true"></span><span class="actor" aria-hidden="true"><span class="sprite"></span></span></button><button type="button" class="agent-icon" data-agent="unknown"></button><button type="button" class="species-control species-picker" aria-haspopup="dialog" aria-expanded="false" aria-controls="species-panel" title="Change Pokémon"><span class="pokeball" aria-hidden="true"></span></button></div>';
   const select: HTMLButtonElement = card.querySelector('.species-picker')!;
   const species: Character = startingSpecies(row);
   const dialogue: HTMLParagraphElement = document.createElement('p');
@@ -935,7 +934,7 @@ function createCompanion(row: AgentRow, storageKey: string): Companion {
   dialogue.setAttribute('role', 'status');
   dialogue.setAttribute('aria-live', 'polite');
   dialogue.setAttribute('aria-atomic', 'true');
-  card.append(dialogue);
+  card.querySelector('.sprite-area')!.append(dialogue);
   select.disabled = true;
   const companion: Companion = {
     row, card, select, species, overrides: {}, inView: true,
@@ -945,7 +944,6 @@ function createCompanion(row: AgentRow, storageKey: string): Companion {
     dialogue,
     focus: card.querySelector('.habitat')!,
     grip: card.querySelector('.drag-grip')!,
-    signal: card.querySelector('.signal')!,
     sprite: card.querySelector('.sprite')!,
     animation: null, saving: false, choiceRevision: 0, storageKey, disposed: false
   };
@@ -1058,12 +1056,11 @@ function paintCompanion(companion: Companion, row: AgentRow): void {
   companion.focus.setAttribute('aria-label', `Focus ${row.title} in ${row.workspace}`);
   companion.focus.title = `Focus ${row.title}`;
   companion.select.setAttribute('aria-label', `Pokémon for ${row.title} in ${row.workspace}`);
-  companion.signal.textContent = row.state === 'blocked' ? '!' : row.state === 'done' ? 'zz' : row.state === 'waiting' ? '?' : '';
-  if (row.state !== 'blocked') companion.signal.classList.remove('state-pop');
+  if (row.state !== 'blocked') companion.dialogue.classList.remove('state-pop');
   if (changed && row.state === 'blocked' && !paused && !reducedMotion.matches) {
-    companion.signal.classList.add('state-pop');
-    companion.signal.addEventListener('animationend', (): void => {
-      companion.signal.classList.remove('state-pop');
+    companion.dialogue.classList.add('state-pop');
+    companion.dialogue.addEventListener('animationend', (): void => {
+      companion.dialogue.classList.remove('state-pop');
     }, { once: true });
   }
   if (changed || !companion.sprite.style.backgroundImage) animateSprite(companion);
