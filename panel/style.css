@@ -156,7 +156,7 @@ button.habitat:hover { --sky: color-mix(in srgb, #5d8fd0 54%, var(--orca-card, #
 .actor { position: absolute; left: 50%; bottom: 18px; width: 90px; height: 50px; margin-left: -45px; display: flex; align-items: flex-end; justify-content: center; }
 .sprite { flex-shrink: 0; image-rendering: pixelated; background-repeat: no-repeat; }
 /* Each companion says its line in a bubble in the sky. The bottom margin is the sprite's space, so a long line grows the scene instead of covering the sprite. */
-.companion-dialogue { position: relative; z-index: 1; grid-area: 1 / 1; place-self: start center; margin: 4px 20px 72px; padding: 2px 8px; border: 2px solid var(--orca-foreground, #e8e8ed); border-radius: 8px; background: var(--orca-card, #20232a); font-size: 11px; line-height: 16px; text-align: center; overflow-wrap: anywhere; pointer-events: none; }
+.companion-dialogue { position: relative; z-index: 1; grid-area: 1 / 1; place-self: start center; margin: 4px 4px 72px; padding: 2px 4px; border: 2px solid var(--orca-foreground, #e8e8ed); border-radius: 8px; background: var(--orca-card, #20232a); font-size: 11px; line-height: 16px; text-align: center; overflow-wrap: anywhere; pointer-events: none; }
 .companion-dialogue::after { content: ""; position: absolute; top: 100%; left: calc(50% - 4px); border: 4px solid transparent; border-bottom: 0; border-top-color: var(--orca-foreground, #e8e8ed); }
 [data-state="blocked"] .companion-dialogue { border-color: var(--win-cursor); font-weight: 600; box-shadow: inset 0 0 0 2px var(--win-band); }
 [data-state="blocked"] .companion-dialogue::after { border-top-color: var(--win-cursor); }

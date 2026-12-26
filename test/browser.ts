@@ -152,6 +152,11 @@ export async function run(): Promise<string[]> {
       `The bubble must stay inside the scene and above the sprite: ${line}`);
   }
   liveDialogue.textContent = spoken;
+  firstCard().style.width = '200px';
+  liveDialogue.textContent = 'Scorbunny waits for you';
+  check(liveDialogue.offsetHeight === 24, 'The bubble must stay on one line while the line still fits the card.');
+  firstCard().style.width = '';
+  liveDialogue.textContent = spoken;
   check(getComputedStyle(document.querySelector('main')!).padding === '12px' &&
     getComputedStyle(document.getElementById('agents')!).gap === '16px' &&
     getComputedStyle(document.querySelector('.project-agents')!).gap === '8px', 'Roster padding and gaps must preserve panel space.');
