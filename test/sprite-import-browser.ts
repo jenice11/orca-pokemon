@@ -626,13 +626,12 @@ export async function verifyCustomizeReload(): Promise<string> {
   const listed = (): HTMLElement => document.querySelector<HTMLElement>('#anim-list [aria-selected="true"]')!;
   const doneSaves = (): number => fixture.calls.filter((call): boolean => call.method === 'storage.set' && call.params!.key.endsWith('.done')).length;
   check(document.querySelector('#anim-states [aria-pressed="true"]')!.getAttribute('data-state') === 'done' && listed().dataset.value === 'hop' && listed().querySelector('.tag')!.textContent === 'default', 'The sprite default must be selected and tagged in the Poké Ball menu.');
-  check(document.getElementById('anim-caption')!.textContent!.includes('sprite default'), 'The caption must say the animation comes from the sprite default.');
   const saved: number = doneSaves();
   chooseWork('idle');
   await until((): boolean => doneSaves() > saved && doneImage() !== hop);
-  check(document.getElementById('anim-caption')!.textContent!.includes('chosen for this agent') && listed().dataset.value === 'idle', 'An agent choice must win over the sprite default.');
+  check(!listed().querySelector('.tag') && listed().dataset.value === 'idle', 'An agent choice must win over the sprite default.');
   chooseWork('hop');
-  await until((): boolean => doneImage() === hop && document.getElementById('anim-caption')!.textContent!.includes('sprite default'));
+  await until((): boolean => doneImage() === hop && listed().querySelector('.tag') !== null);
   check(fixture.calls.filter((call): boolean => call.method === 'storage.set' && call.params!.key.endsWith('.done')).pop()!.params!.value === '', 'Choosing the default must clear the agent choice.');
   (document.getElementById('species-panel') as HTMLElement).hidePopover();
   await openSprites();
@@ -918,8 +917,8 @@ export async function verifyPopupWidth(): Promise<string> {
   check(near(ballBox.width, ball), `The Poké Ball menu must be ${ball} px wide, got ${ballBox.width}.`);
   check(near(ballBox.left - list.left, 8) && near(list.right - ballBox.right, 8), `The Poké Ball menu must keep 8 px on both sides at a ${innerWidth} px panel, got ${ballBox.left - list.left} and ${list.right - ballBox.right}.`);
   const ballStyle: CSSStyleDeclaration = getComputedStyle(panel);
-  const wideBall: boolean = panel.clientWidth - parseFloat(ballStyle.paddingLeft) - parseFloat(ballStyle.paddingRight) >= 440;
-  check(columns('#anim-states') === (wideBall ? 4 : 2), `The state buttons must use ${wideBall ? 4 : 2} column(s).`);
+  const narrowBall: boolean = panel.clientWidth - parseFloat(ballStyle.paddingLeft) - parseFloat(ballStyle.paddingRight) <= 17 * parseFloat(ballStyle.fontSize);
+  check(columns('#anim-states') === (narrowBall ? 2 : 4), `The state buttons must use ${narrowBall ? 2 : 4} column(s).`);
   return `popups are ${Math.round(box.width)} px and ${Math.round(ball)} px wide at a ${innerWidth} px panel`;
 }
 

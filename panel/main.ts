@@ -81,8 +81,6 @@ const animStates: HTMLElement = element('anim-states');
 const animSearch: HTMLInputElement = element('anim-search');
 const animList: HTMLElement = element('anim-list');
 const animEmpty: HTMLElement = element('anim-empty');
-const animSprite: HTMLElement = element('anim-sprite');
-const animCaption: HTMLElement = element('anim-caption');
 const battleSpecies: HTMLElement = element('battle-species');
 let speciesOwner: Companion | undefined;
 let speciesMatches: Character[] = [];
@@ -90,7 +88,6 @@ let speciesIndex: number = 0;
 let animState: State = 'work';
 let animMatches: AnimationChoice[] = [];
 let animIndex: number = 0;
-let animPlaying: Animation | null = null;
 const orderKey: string = 'cards.order.v1';
 const projectOrderKey: string = 'projects.order.v1';
 const companions: Map<string, Companion> = new Map<string, Companion>();
@@ -152,8 +149,7 @@ function closeSpecies(restore: boolean = false): void {
   speciesOwner = undefined;
   speciesPanel.setAttribute('aria-busy', 'false');
   element('battle-save-status').textContent = '';
-  animPlaying?.cancel();
-  animPlaying = null;
+  animList.replaceChildren();
   owner?.select.setAttribute('aria-expanded', 'false');
   if (speciesPanel.matches(':popover-open')) speciesPanel.hidePopover();
   if (restore && owner && !owner.disposed && !owner.card.closest('[hidden]')) owner.select.focus({ preventScroll: true });
@@ -301,8 +297,17 @@ function renderAnimationList(owner: Companion): void {
     option.tabIndex = -1;
     option.setAttribute('aria-selected', String(choice.value === current));
     option.setAttribute('aria-disabled', String(owner.saving));
-    option.classList.toggle('active', index === animIndex);
-    option.append(choice.label);
+    // Each tile plays its own animation; Tumble travels less so it stays in view.
+    const preview: HTMLSpanElement = document.createElement('span');
+    preview.className = 'preview';
+    preview.setAttribute('aria-hidden', 'true');
+    const sprite: HTMLSpanElement = document.createElement('span');
+    sprite.className = 'sprite';
+    preview.append(sprite);
+    // Start at the timeline's zero, so a rebuilt grid carries on instead of jumping back to the first frame.
+    const playing: Animation | null = playSprite(sprite, owner.species, choice.value, resolveSpeed(owner.species), false, 8);
+    if (playing) playing.startTime = 0;
+    option.append(preview, choice.label);
     if (choice.value === standard) {
       const tag: HTMLSpanElement = document.createElement('span');
       tag.className = 'tag';
@@ -316,10 +321,19 @@ function renderAnimationList(owner: Companion): void {
       tick.setAttribute('aria-hidden', 'true');
       option.append(tick);
     }
-    option.addEventListener('click', (): void => { void saveAnimation(owner, animState, choice.value); });
+    option.addEventListener('click', (): void => {
+      animIndex = index;
+      void saveAnimation(owner, animState, choice.value);
+    });
     animList.append(option);
   });
   animEmpty.hidden = animMatches.length !== 0;
+  markActiveAnimation();
+}
+
+// Moving the cursor only marks a tile, so the previews do not restart.
+function markActiveAnimation(): void {
+  Array.from(animList.children).forEach((option: Element, index: number): void => { option.classList.toggle('active', index === animIndex); });
   const active: HTMLElement | null = animList.children[animIndex] as HTMLElement | undefined ?? null;
   if (active) {
     animSearch.setAttribute('aria-activedescendant', active.id);
@@ -327,7 +341,7 @@ function renderAnimationList(owner: Companion): void {
   } else animSearch.removeAttribute('aria-activedescendant');
 }
 
-// The state buttons, the looping preview and the list for the chosen state.
+// The state buttons and the grid of previews for the chosen state.
 function renderAnimations(): void {
   const owner: Companion | undefined = speciesOwner;
   if (!owner) return;
@@ -338,12 +352,6 @@ function renderAnimations(): void {
     button.setAttribute('aria-pressed', String(state === animState));
     button.querySelector('small')!.textContent = labelOf(pickAnimation(owner.species, state, owner.overrides[state]));
   }
-  const current: string = pickAnimation(owner.species, animState, owner.overrides[animState]);
-  animPlaying?.cancel();
-  animPlaying = playSprite(animSprite, owner.species, current, resolveSpeed(owner.species), false);
-  const note: HTMLElement = document.createElement('small');
-  note.textContent = owner.overrides[animState] === undefined ? 'sprite default' : 'chosen for this agent';
-  animCaption.replaceChildren(STATE_LABELS[animState], document.createElement('br'), `plays ${labelOf(current)}`, note);
   renderAnimationList(owner);
   if (speciesPanel.matches(':popover-open')) positionBattleMenu();
 }
@@ -519,10 +527,13 @@ speciesPanel.addEventListener('keydown', (event: KeyboardEvent): void => {
     speciesIndex = (speciesIndex + (event.key === 'ArrowDown' ? 1 : -1) + speciesMatches.length) % (speciesMatches.length || 1);
     renderSpecies();
     speciesSearch.focus({ preventScroll: true });
-  } else if (event.target === animSearch && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+  } else if (event.target === animSearch && (event.key === 'ArrowDown' || event.key === 'ArrowUp' || (!animSearch.value && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')))) {
     event.preventDefault();
-    animIndex = (animIndex + (event.key === 'ArrowDown' ? 1 : -1) + animMatches.length) % (animMatches.length || 1);
-    if (speciesOwner) renderAnimationList(speciesOwner);
+    // Up and Down move by a row of the grid, Left and Right by one tile.
+    const columns: number = getComputedStyle(animList).gridTemplateColumns.split(' ').length;
+    const next: number = animIndex + (event.key === 'ArrowDown' ? columns : event.key === 'ArrowUp' ? -columns : event.key === 'ArrowRight' ? 1 : -1);
+    if (next >= 0 && next < animMatches.length) animIndex = next;
+    markActiveAnimation();
   } else if (event.key === 'Enter' && event.target === animSearch) {
     event.preventDefault();
     if (speciesOwner && animMatches[animIndex]) void saveAnimation(speciesOwner, animState, animMatches[animIndex].value);
@@ -806,7 +817,7 @@ function animateSprite(companion: Companion): void {
 
 // Draws the first frame of an animation on a sprite element and, unless motion is paused, loops it.
 // Shock turns through its 8 rows and Tumble runs there and back; every other animation plays in place.
-function playSprite(sprite: HTMLElement, species: Character, value: string, speed: number, still: boolean): Animation | null {
+function playSprite(sprite: HTMLElement, species: Character, value: string, speed: number, still: boolean, travel: number = 35): Animation | null {
   const sheet: SpriteAnimation = sheetFor(species, value);
   const scale: number = sheet.scale ?? species.scale;
   const width: number = sheet.width * scale;
@@ -847,7 +858,7 @@ function playSprite(sprite: HTMLElement, species: Character, value: string, spee
         frame.backgroundSize = `${segmentWidth * segmentSheet.columns}px auto`;
         frame.width = `${segmentWidth}px`;
         frame.height = `${segmentHeight}px`;
-        frame.transform = `translate(${segment === 0 ? -35 + 70 * progress : 35 - 70 * progress}px, ${segmentSheet.rotatedBottomOffsets![segment] * segmentScale}px) rotate(${segment === 0 ? 90 : -90}deg)`;
+        frame.transform = `translate(${(segment === 0 ? 1 : -1) * travel * (2 * progress - 1)}px, ${segmentSheet.rotatedBottomOffsets![segment] * segmentScale}px) rotate(${segment === 0 ? 90 : -90}deg)`;
       }
       frames.push(frame);
       elapsed += segmentDurations[index];

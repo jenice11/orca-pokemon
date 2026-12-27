@@ -7,9 +7,9 @@ body { margin: 0; height: 100dvh; display: flex; flex-direction: column; overflo
 #view-options, #credits-popup, #sprites-popup, #sprites-help, #usage-tooltip, #sprite-menu, #sprites-toast { box-shadow: inset 0 0 0 2px var(--win-band), 0 6px 20px #0006; }
 #species-panel, #sprite-menu { border-radius: 8px; }
 /* The red ▶ cursor marks the row under the pointer or keyboard in every list. */
-#species-results [role="option"], #anim-list button, #sprites-popup #sprite-menu button { position: relative; }
-#species-results [role="option"], #anim-list [role="option"] { padding-left: 16px; }
-:is(#species-results [role="option"], #anim-list button, #sprites-popup #sprite-menu button):is(:hover, :focus-visible, .active)::before { content: "▶"; position: absolute; left: 4px; top: 50%; transform: translateY(-50%); font-size: 11px; color: var(--win-cursor); }
+#species-results [role="option"], #sprites-popup #sprite-menu button { position: relative; }
+#species-results [role="option"] { padding-left: 16px; }
+:is(#species-results [role="option"], #sprites-popup #sprite-menu button):is(:hover, :focus-visible, .active)::before { content: "▶"; position: absolute; left: 4px; top: 50%; transform: translateY(-50%); font-size: 11px; color: var(--win-cursor); }
 header { flex-shrink: 0; padding: 8px calc(12px + var(--scrollbar-width, 0px)) 8px 12px; border-bottom: 1px solid var(--orca-border, #363a43); }
 .heading, .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .heading-actions { display: flex; align-items: center; flex-shrink: 0; gap: 8px; }
@@ -318,22 +318,23 @@ summary { cursor: pointer; }
 #choose-list .detail { display: block; overflow-wrap: anywhere; font-size: 11px; color: var(--orca-muted-foreground, #acb0bb); }
 .choose-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--orca-border, #363a43); font-size: 11px; }
 
-#anim-preview { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; padding: 8px; background: var(--orca-accent, #292e38); border-radius: 8px; font-size: 11px; line-height: 1.5; }
-#anim-stage { display: flex; flex: none; align-items: flex-end; justify-content: center; width: 112px; height: 64px; overflow: hidden; }
-#anim-caption { display: block; min-width: 0; overflow-wrap: anywhere; }
-#anim-caption small { display: block; opacity: 0.7; }
-#anim-states { margin: 0 0 8px; }
-#anim-states button { overflow-wrap: anywhere; }
-#anim-states button small { display: block; margin-top: 2px; font-weight: 400; font-size: 11px; opacity: 0.8; overflow-wrap: anywhere; }
+/* Four states in a row, two by two when the menu is narrow. */
+#anim-states { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0 0 8px; }
+#anim-states button { padding: 4px 0; font-size: 11px; line-height: 16px; text-align: center; overflow-wrap: anywhere; }
+#anim-states button small { display: block; font-weight: 400; font-size: 11px; opacity: 0.8; }
+#anim-states button:focus::before { content: none; }
+#anim-states button:focus-visible { outline: 2px solid var(--orca-ring, #a6d8ad); outline-offset: 1px; }
 #anim-states button[aria-pressed="true"] { background: color-mix(in srgb, var(--orca-ring, #a6d8ad) 25%, var(--win-bg)); border-color: var(--orca-ring, #a6d8ad); }
 #anim-search { width: 100%; min-height: 28px; box-sizing: border-box; font: inherit; font-size: 12px; padding: 4px 8px; background: var(--orca-secondary, #242730); color: inherit; border: 1px solid var(--orca-border, #363a43); border-radius: var(--control-radius); }
-#anim-list { min-height: 0; max-height: 128px; margin-top: 4px; overflow-y: auto; }
-#anim-list button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 4px 8px; border: 0; border-radius: 3px; font-size: 12px; }
-#anim-list .active { outline: 1px solid var(--orca-ring, #a6d8ad); outline-offset: -1px; }
-#anim-list [aria-selected="true"] { font-weight: 600; }
+/* Every animation as a tile that plays itself. Tiles widen with larger text. */
+#anim-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(56px, 5em), 1fr)); align-content: start; gap: 4px; min-height: 0; max-height: 208px; margin-top: 4px; overflow-y: auto; font-size: 11px; line-height: 16px; }
+#anim-list button { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 2px; border: 2px solid var(--win-band); border-radius: 8px; font-size: 11px; overflow-wrap: anywhere; }
+#anim-list .preview { display: flex; flex: none; align-items: flex-end; justify-content: center; width: 100%; height: 56px; padding-bottom: 4px; overflow: hidden; border-radius: 6px; background: var(--orca-accent, #303644); }
+#anim-list .active:not([aria-selected="true"]) { border-color: var(--orca-foreground, #e8e8ed); }
+#anim-list [aria-selected="true"] { border-color: var(--orca-ring, #a6d8ad); background: color-mix(in srgb, var(--orca-ring, #a6d8ad) 25%, var(--win-bg)); font-weight: 600; }
 #anim-list [aria-disabled="true"] { opacity: .55; cursor: wait; }
-#anim-list .tag { padding: 0 4px; border: 1px solid var(--win-line); border-radius: 3px; font-size: 11px; font-weight: 400; opacity: 0.85; }
-#anim-list .tick { margin-left: auto; }
+#anim-list .tag { font-weight: 400; opacity: 0.75; }
+#anim-list .tick { position: absolute; top: 4px; right: 6px; }
 #anim-empty { margin: 4px; font-size: 12px; }
 
 #sprites-popup, #species-panel { container-type: inline-size; }
@@ -341,7 +342,6 @@ summary { cursor: pointer; }
   #choose-list, #customize-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
   #choose-list { display: grid; }
 }
-@container (min-width: 440px) {
-  #anim-states { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  #anim-list { max-height: 192px; }
+@container (max-width: 17em) {
+  #anim-states { grid-template-columns: 1fr 1fr; }
 }

@@ -400,21 +400,22 @@ export async function run(): Promise<string[]> {
   const selected = (): string => options().find((option: HTMLButtonElement): boolean => option.getAttribute('aria-selected') === 'true')!.dataset.value!;
   const idle = (): boolean => options().every((option: HTMLButtonElement): boolean => option.getAttribute('aria-disabled') === 'false');
   const saves = (suffix: string): { key: string; value: unknown }[] => fixture.calls.filter((call): boolean => call.method === 'storage.set' && call.params!.key.endsWith(suffix)).map((call) => call.params as { key: string; value: unknown });
-  const caption = (): string => document.getElementById('anim-caption')!.textContent!;
+  const tagged = (): boolean => options().find((option: HTMLButtonElement): boolean => option.getAttribute('aria-selected') === 'true')!.querySelector('.tag') !== null;
+  const previews = (): HTMLElement[] => options().map((option: HTMLButtonElement): HTMLElement => option.querySelector<HTMLElement>('.preview .sprite')!);
   const stateText = (state: string): string => document.querySelector(`#anim-states [data-state="${state}"]`)!.textContent!;
   check(button('battle-fight').textContent === 'Animations' && !button('battle-fight').disabled, 'The menu must offer Animations for every sprite.');
   check(!document.getElementById('battle-animations')!.hidden && document.activeElement === search, 'Opening Animations must show the page and focus the search box.');
   check(search.getAttribute('aria-label') === 'Search animations' && document.getElementById('battle-animations-label')!.textContent === 'Animations', 'The page and its search box must be named.');
   check(values() === 'idle,shock,sleep,tumbleback,walk' && selected() === 'shock', `Pikachu must list every animation with Shock selected, got ${values()}.`);
   check(options().filter((option: HTMLButtonElement): boolean => option.querySelector('.tag') !== null).map((option: HTMLButtonElement): string => option.dataset.value!).join() === 'shock' && options()[1].querySelector('.tag')!.textContent === 'default', 'Only the default animation may carry the default tag, apart from its name.');
-  check(options()[1].firstChild!.textContent === 'Shock', 'The tag must not be part of the animation name.');
+  check(options()[1].childNodes[1].textContent === 'Shock', 'The tag must not be part of the animation name.');
   check(stateText('work') === 'WorkShock' && stateText('blocked') === 'BlockedIdle' && stateText('waiting') === 'WaitingIdle' && stateText('done') === 'DoneSleep', 'Each state button must show what that state plays.');
   check(document.querySelector('#anim-states [aria-pressed="true"]')!.getAttribute('data-state') === 'work', 'The page must open on the state of the agent.');
-  check(caption().includes('Work') && caption().includes('plays Shock') && caption().includes('sprite default'), `The preview caption must name the state and animation, got "${caption()}".`);
-  const preview: HTMLElement = document.getElementById('anim-sprite')!;
-  check(getComputedStyle(preview).backgroundImage.includes('/Shock-Anim.png') && (reduceMotion || preview.getAnimations().length === 1), 'The preview must play the chosen animation in a loop.');
+  // The tumble tile is on either of its two sheets, depending on the clock.
+  check(previews().map((sprite: HTMLElement): string => /\/([A-Za-z]+)-Anim\.png/.exec(getComputedStyle(sprite).backgroundImage)![1]).join().replace('TumbleBack', 'Tumble') === 'Idle,Shock,Sleep,Tumble,Walk', 'Every tile must play its own sheet.');
+  check(previews().every((sprite: HTMLElement): boolean => sprite.getAnimations().length === (reduceMotion ? 0 : 1)), 'Every tile must loop, and stay still with reduced motion.');
   const panelBox: DOMRect = panel.getBoundingClientRect();
-  check([document.getElementById('anim-stage')!, document.getElementById('anim-states')!, search, document.getElementById('anim-list')!].every((part: HTMLElement): boolean => part.getBoundingClientRect().left >= panelBox.left && part.getBoundingClientRect().right <= panelBox.right), 'The Animations page must fit inside the popup.');
+  check([document.getElementById('anim-states')!, search, ...options()].every((part: HTMLElement): boolean => part.getBoundingClientRect().left >= panelBox.left && part.getBoundingClientRect().right <= panelBox.right), 'The Animations page must fit inside the popup.');
   fixture.failStorage = true;
   pick('walk');
   await until(idle);
@@ -454,11 +455,11 @@ export async function run(): Promise<string[]> {
   orca.host.call = saveCall;
   select().click();
   button('battle-fight').click();
-  check(selected() === 'tumbleback' && caption().includes('chosen for this agent'), 'A saved choice must come back when the page opens again.');
+  check(selected() === 'tumbleback' && !tagged(), 'A saved choice must come back when the page opens again.');
   pick('walk');
   await until((): boolean => saves('.work').some((save): boolean => save.value === 'walk') && idle());
   check(panel.matches(':popover-open') && document.activeElement === search, 'Choosing an animation must keep the popup open and keep the search box focused.');
-  check(selected() === 'walk' && caption().includes('plays Walk') && caption().includes('chosen for this agent') && stateText('work') === 'WorkWalk', 'The page must show the new choice.');
+  check(selected() === 'walk' && !tagged() && stateText('work') === 'WorkWalk', 'The page must show the new choice.');
   check(firstCard().querySelector('.companion-dialogue')!.textContent!.startsWith('Pikachu '), 'Status dialogue must name the current Pokémon.');
   if (!document.body.classList.contains('paused') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     check(firstCard().querySelector('.habitat')!.classList.contains('selection-hop'), 'A successful animation choice must trigger a confirmation hop.');
@@ -483,10 +484,10 @@ export async function run(): Promise<string[]> {
   }
   pick('shock');
   await until((): boolean => saves('.work').filter((save): boolean => save.value === '').length === 1 && idle());
-  check(selected() === 'shock' && caption().includes('sprite default'), 'Choosing the default animation must clear the agent choice so it follows the default.');
+  check(selected() === 'shock' && tagged(), 'Choosing the default animation must clear the agent choice so it follows the default.');
   const doneButton: HTMLButtonElement = document.querySelector('#anim-states [data-state="done"]')!;
   doneButton.click();
-  check(doneButton.getAttribute('aria-pressed') === 'true' && selected() === 'sleep' && caption().includes('Done') && caption().includes('plays Sleep'), 'The Done button must show the Done animation.');
+  check(doneButton.getAttribute('aria-pressed') === 'true' && selected() === 'sleep' && stateText('done') === 'DoneSleep', 'The Done button must show the Done animation.');
   check(options().find((option: HTMLButtonElement): boolean => option.dataset.value === 'sleep')!.querySelector('.tag') !== null, 'The default tag must follow the state.');
   pick('walk');
   await until((): boolean => saves('.done').some((save): boolean => save.value === 'walk') && idle());
@@ -500,8 +501,16 @@ export async function run(): Promise<string[]> {
   check(values() === '' && !document.getElementById('anim-empty')!.hidden, 'Search must say when nothing matches.');
   search.value = '';
   search.dispatchEvent(new Event('input', { bubbles: true }));
-  search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-  search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  const columnCount: number = getComputedStyle(document.getElementById('anim-list')!).gridTemplateColumns.split(' ').length;
+  const cursor = (): number => options().findIndex((option: HTMLButtonElement): boolean => option.id === search.getAttribute('aria-activedescendant'));
+  const press = (key: string): void => { search.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); };
+  const firstTile: HTMLButtonElement = options()[0];
+  press('ArrowDown');
+  check(cursor() === (columnCount < 5 ? columnCount : 0) && options()[0] === firstTile, 'Down must move one row and keep the tiles in place.');
+  press('ArrowUp');
+  press('ArrowRight');
+  check(cursor() === 1, 'Right must move one tile.');
+  press('Enter');
   await until((): boolean => saves('.done').some((save): boolean => save.value === 'shock') && idle());
   check(stateText('done') === 'DoneShock', 'Arrow keys and Enter in the search box must choose an animation.');
   pick('sleep');
