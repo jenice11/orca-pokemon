@@ -147,10 +147,10 @@ try {
         }
         await page.locator('#view-options-button').click();
         await page.waitForSelector('#view-options:popover-open');
-        await page.locator('#refresh').click();
+        await page.locator('#motion').click();
         await page.waitForSelector('#view-options:popover-open', { state: 'hidden' });
         await page.waitForFunction((): boolean => document.getElementById('view-options-button')!.getAttribute('aria-expanded') === 'false');
-        if (await page.locator('#refresh').evaluate((button: HTMLButtonElement): boolean => document.activeElement !== button)) {
+        if (await page.locator('#motion').evaluate((button: HTMLButtonElement): boolean => document.activeElement !== button)) {
           throw new Error('Outside dismissal must retain focus on the clicked control.');
         }
       }

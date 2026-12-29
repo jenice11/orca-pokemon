@@ -6,7 +6,7 @@ interface Fixture {
   failStorage: boolean;
   failRoster: boolean;
   notifyStorage(key: string): void;
-  calls: { name?: string; method?: string; params?: { key: string } }[];
+  calls: { name?: string; method?: string; input?: { id: string }; params?: { key: string } }[];
   emit(event: string, payload: unknown): void;
 }
 
@@ -42,6 +42,7 @@ function chooseSpecies(query: string): void {
   (document.querySelector('#species-results button') as HTMLButtonElement).click();
 }
 function firstCard(): HTMLElement { return document.querySelector('.agent-card')!; }
+function perch(card: Element = firstCard()): HTMLElement { return document.querySelector(`.perch[data-order-key="${(card as HTMLElement).dataset.orderKey}"]`)!; }
 // Brightness 0 to 1 of a computed colour, which comes back as rgb() or as color(srgb …) when it was mixed.
 function brightness(color: string): number {
   const mixed: RegExpMatchArray | null = color.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/);
@@ -122,7 +123,7 @@ export async function run(): Promise<string[]> {
   await until((): boolean => firstCard().dataset.state === originalState);
   await until(refreshIdle);
   repaintWatcher.disconnect();
-  const liveDialogue: HTMLElement = firstCard().querySelector('.companion-dialogue')!;
+  const liveDialogue: HTMLElement = perch().querySelector('.companion-dialogue')!;
   check(liveDialogue.getAttribute('role') === 'status' && liveDialogue.getAttribute('aria-live') === 'polite' &&
     liveDialogue.getAttribute('aria-atomic') === 'true', 'Dialogue changes must expose a polite, complete status announcement.');
   let repeatedAnnouncements: number = 0;
@@ -138,28 +139,29 @@ export async function run(): Promise<string[]> {
   } else check(document.getAnimations().length >= 4, 'Sprite and status animations must run.');
   check(document.documentElement.scrollWidth <= innerWidth, 'Panel must not overflow horizontally.');
   check(document.querySelector('.card-bottom') === null, 'Species controls must not reserve a bottom row on every card.');
-  const scene: HTMLElement = firstCard().querySelector('.habitat')!;
-  const actorSpace: HTMLElement = firstCard().querySelector('.actor')!;
-  check(scene.offsetHeight === 100, 'Each sprite must have a 100px scene with room for its line.');
+  const scene: HTMLElement = firstCard().closest('.project-group')!.querySelector('.field')!;
+  const lanes: HTMLElement[] = Array.from(scene.querySelectorAll<HTMLElement>('.lane'));
+  check(document.querySelectorAll('#agents .field').length === 1 && scene.querySelectorAll('.perch').length === 4 && lanes.every((lane: HTMLElement): boolean => lane.offsetHeight === 84),
+    'A repo must have one scene that holds all its sprites in 84px lanes.');
+  check(Array.from(scene.querySelectorAll<HTMLElement>('.perch'), (sprite: HTMLElement): string => sprite.dataset.orderKey!).join() ===
+    Array.from(document.querySelectorAll<HTMLElement>('.agent-card'), (card: HTMLElement): string => card.dataset.orderKey!).join(), 'Sprites must stand in the order of the name list.');
+  // The runner leaves keyboard focus on the first ball, which rightly points that agent out.
+  check(perch().classList.contains('lit'), 'Keyboard focus in a row must point its agent out.');
+  (document.activeElement as HTMLElement).blur();
   const dialogueStyle: CSSStyleDeclaration = getComputedStyle(liveDialogue);
-  check(dialogueStyle.fontSize === '11px' && liveDialogue.offsetHeight === 24 && dialogueStyle.pointerEvents === 'none', 'A short line must be a one-line bubble that lets clicks reach the scene.');
-  const spoken: string = liveDialogue.textContent!;
-  for (const line of [spoken, 'An unusually long imported companion name that is done and rests']) {
-    liveDialogue.textContent = line;
-    const bubble: DOMRect = liveDialogue.getBoundingClientRect();
-    const field: DOMRect = scene.getBoundingClientRect();
-    check(bubble.top >= field.top && bubble.left >= field.left && bubble.right <= field.right && bubble.bottom - field.top <= actorSpace.offsetTop,
-      `The bubble must stay inside the scene and above the sprite: ${line}`);
-  }
-  liveDialogue.textContent = spoken;
-  firstCard().style.width = '200px';
-  liveDialogue.textContent = 'Scorbunny waits for you';
-  check(liveDialogue.offsetHeight === 24, 'The bubble must stay on one line while the line still fits the card.');
-  firstCard().style.width = '';
-  liveDialogue.textContent = spoken;
+  check(dialogueStyle.fontSize === '11px' && dialogueStyle.pointerEvents === 'none' && dialogueStyle.opacity === '0', 'A full line must stay out of sight until its agent is pointed at.');
+  firstCard().dispatchEvent(new PointerEvent('pointerenter'));
+  const bubble: DOMRect = liveDialogue.getBoundingClientRect();
+  const field: DOMRect = scene.getBoundingClientRect();
+  check(getComputedStyle(liveDialogue).opacity === '1' && scene.classList.contains('spotlit') && bubble.top >= field.top && bubble.left >= field.left - 1 && bubble.right <= field.right + 1,
+    'Pointing at a name must show its line inside the scene.');
+  check(getComputedStyle(perch(document.querySelectorAll('.agent-card')[2])).opacity === '0.4', 'The other sprites must step back.');
+  firstCard().dispatchEvent(new PointerEvent('pointerleave'));
+  check(!scene.classList.contains('spotlit') && getComputedStyle(liveDialogue).opacity === '0', 'Leaving the name must put the line away.');
+  const cries: string[] = Array.from(document.querySelectorAll<HTMLElement>('.perch'), (sprite: HTMLElement): string => getComputedStyle(sprite.querySelector('.cry')!).display === 'none' ? '' : sprite.dataset.state!);
+  check(cries.join() === ',blocked,waiting,', `Only agents that need you must call for help, got ${cries.join()}.`);
   check(getComputedStyle(document.querySelector('main')!).padding === '12px' &&
-    getComputedStyle(document.getElementById('agents')!).gap === '16px' &&
-    getComputedStyle(document.querySelector('.project-agents')!).gap === '8px', 'Roster padding and gaps must preserve panel space.');
+    getComputedStyle(document.getElementById('agents')!).gap === '8px', 'Roster padding and gaps must preserve panel space.');
   for (const control of Array.from(document.querySelectorAll<HTMLButtonElement>('.bottom-bar-controls > button:not([hidden])'))) {
     const icon: DOMRect = control.querySelector('svg')!.getBoundingClientRect();
     const text: DOMRect = control.querySelector('span')!.getBoundingClientRect();
@@ -170,35 +172,36 @@ export async function run(): Promise<string[]> {
     check(controlStyle.borderRadius === '8px' && controlStyle.borderLeftWidth === '0px' && controlStyle.borderTopWidth === '0px',
       'Footer tiles must highlight as inset rounded pills, without square edges or dividers.');
   }
-  check(document.querySelector('.toolbar')!.contains(button('view-options-button')) && document.querySelector('.toolbar')!.contains(button('motion')), 'Count, Filter and sort, and Pause must share one toolbar.');
+  const header: HTMLElement = document.querySelector('header')!;
+  check(header.contains(button('view-options-button')) && header.contains(button('motion')) && header.contains(button('needs-you')), 'The red number, Filter and sort, and Pause must share the top row.');
   const summaryControl: HTMLElement = document.getElementById('summary')!;
   const sortControl: HTMLSelectElement = document.getElementById('agent-sort') as HTMLSelectElement;
   const originalSummary: string = summaryControl.textContent!;
   check(originalSummary === '4 companions · 2 need help', `The summary must count blocked and waiting companions, got ${originalSummary}.`);
+  check(summaryControl.parentElement!.getBoundingClientRect().height <= 1, 'The count line must take no space while nothing is filtered or stale.');
+  check(button('needs-you').textContent === '2' && button('needs-you').getAttribute('aria-label') === '2 agents need you. Go to the next one', 'The red number must count the agents that need you.');
+  const rowCentres: number[] = [document.querySelector('h1')!, button('needs-you'), button('view-options-button'), button('motion'), button('more-button')].map((node: Element): number => {
+    const bounds: DOMRect = node.getBoundingClientRect();
+    return bounds.top + bounds.height / 2;
+  });
+  check(Math.max(...rowCentres) - Math.min(...rowCentres) <= 1 && header.offsetHeight <= 49, 'The top row must stay one line.');
+  const jumps: string[] = [];
+  for (let press: number = 0; press < 3; press++) {
+    button('needs-you').click();
+    jumps.push(fixture.calls.filter((call): boolean => call.name === 'focus').at(-1)!.input!.id);
+  }
+  check(jumps.join() === 'fixture-1,fixture-2,fixture-1', `The red number must walk the agents that need you and start again, got ${jumps.join()}.`);
+  const rowFocus: number = fixture.calls.filter((call): boolean => call.name === 'focus').length;
+  firstCard().querySelector<HTMLButtonElement>('.open')!.click();
+  check(fixture.calls.filter((call): boolean => call.name === 'focus').length === rowFocus + 1, 'Clicking a name must go to its agent.');
   const originalSort: string = sortControl.value;
   check(document.getElementById('view-options')!.contains(sortControl) && sortControl.getClientRects().length === 0,
     'Sort options must live in the closed popover, not reserve toolbar space.');
-  try {
-    for (const message of ['2 companions', '4 companions · 2 need help', '100 companions · stale']) {
-      summaryControl.textContent = message;
-      for (const mode of ['manual', 'attention', 'name']) {
-        sortControl.value = mode;
-        const summaryBounds: DOMRect = summaryControl.getBoundingClientRect();
-        const sortBounds: DOMRect = button('view-options-button').getBoundingClientRect();
-        const motionBounds: DOMRect = button('motion').getBoundingClientRect();
-        const toolbarBounds: DOMRect = document.querySelector('.toolbar')!.getBoundingClientRect();
-        check(Math.abs(summaryBounds.top + summaryBounds.height / 2 - motionBounds.top - motionBounds.height / 2) <= 1 &&
-          Math.abs(sortBounds.top + sortBounds.height / 2 - motionBounds.top - motionBounds.height / 2) <= 1 &&
-          Math.abs(motionBounds.right - toolbarBounds.right) <= 1 && summaryBounds.right <= sortBounds.left &&
-          sortBounds.right <= motionBounds.left && toolbarBounds.height <= motionBounds.height + 1,
-        'Count, Filter and sort icon, and Pause must share exactly one row without overlaps or extra height.');
-      }
-    }
-  } finally { summaryControl.textContent = originalSummary; sortControl.value = originalSort; }
+  sortControl.value = originalSort;
   check(document.getElementById('order-note') === null && document.querySelector('header > p') === null, 'Permanent help text and the header subtitle must not consume panel space.');
   const usageTooltip: HTMLElement = document.getElementById('usage-tooltip')!;
   check(usageTooltip.hasAttribute('popover') && !usageTooltip.matches(':popover-open') && usageTooltip.getClientRects().length === 0, 'Usage help must stay out of the layout until requested.');
-  check(getComputedStyle(document.querySelector('h1')!).fontSize === '18px', 'Panel heading must use the compact size.');
+  check(getComputedStyle(document.querySelector('h1')!).fontSize === '13px', 'Panel heading must use the compact size.');
   const originalWorkspace: string = fixture.agents[0].workspace;
   const originalAgent: string = fixture.agents[0].agent;
   const originalTitle: string = fixture.agents[0].title;
@@ -207,19 +210,19 @@ export async function run(): Promise<string[]> {
   fixture.agents[0].agent = 'A long agent label that must truncate instead of expanding the card';
   await refresh();
   check(document.documentElement.scrollWidth <= innerWidth, 'Long task and agent names must not widen the panel.');
-  check(firstCard().scrollWidth <= firstCard().clientWidth, 'Long labels and dialogue must stay inside the card.');
+  check(firstCard().scrollWidth <= firstCard().clientWidth && firstCard().offsetHeight === 24, 'A long title must truncate inside its 24px row.');
   const agentIcon: HTMLButtonElement = firstCard().querySelector('.agent-icon')!;
-  const areaBounds: DOMRect = firstCard().querySelector('.sprite-area')!.getBoundingClientRect();
   const iconBounds: DOMRect = agentIcon.getBoundingClientRect();
-  check(firstCard().querySelector('.identity p') === null, 'Agent type must not reserve a text row in the card header.');
-  check(Math.abs(iconBounds.right - areaBounds.right) <= 1 && Math.abs(iconBounds.bottom - (areaBounds.bottom - 4)) <= 1, 'Agent icon must sit in the bottom-right of the sprite area.');
   const gripBounds: DOMRect = firstCard().querySelector('.drag-grip')!.getBoundingClientRect();
   const ballBounds: DOMRect = select().getBoundingClientRect();
+  const rowBounds: DOMRect = firstCard().getBoundingClientRect();
   for (const bounds of [iconBounds, gripBounds, ballBounds]) {
     check(bounds.width === 24 && bounds.height === 24, 'Icon controls must share a 24px square click target.');
+    check(Math.abs(bounds.top - rowBounds.top) <= 1 && bounds.right <= rowBounds.right, 'Row controls must sit inside their row.');
   }
-  check(Math.abs(gripBounds.left + gripBounds.width / 2 - ballBounds.left - ballBounds.width / 2) <= 1, 'Drag grip and Poké Ball must share a vertical centerline.');
-  check(Math.abs(ballBounds.bottom - iconBounds.bottom) <= 1, 'Lower icon controls must share a baseline.');
+  check(gripBounds.right <= iconBounds.left && iconBounds.right <= ballBounds.left, 'Grip, agent mark and ball must not overlap.');
+  // The runner leaves the pointer over the first row, so look at another.
+  check(getComputedStyle(document.querySelectorAll('.drag-grip')[3]).opacity === '0', 'The grip must stay out of sight until the row is in hand.');
   check(agentIcon.dataset.agent === 'unknown' && agentIcon.getAttribute('aria-label')!.includes(fixture.agents[0].agent), 'Unknown agent types must use a neutral fallback with the full accessible agent name.');
   const terminalFocusCalls: number = fixture.calls.filter((call): boolean => call.name === 'focus').length;
   agentIcon.click();
@@ -308,8 +311,7 @@ export async function run(): Promise<string[]> {
     const badge: HTMLElement = card.querySelector('.state')!;
     const style: CSSStyleDeclaration = getComputedStyle(badge);
     check(style.width === '10px' && style.height === '10px' && style.borderRadius === '50%', 'Every agent state must use a circle.');
-    const header: HTMLElement = badge.parentElement!;
-    check(Math.abs(badge.offsetLeft + badge.offsetWidth / 2 - (header.offsetLeft + header.offsetWidth - parseFloat(getComputedStyle(header).paddingRight) - 8)) <= 1, 'Agent indicator must stay centered in the right-hand column, including in narrow panels.');
+    check(Math.abs(badge.offsetTop + badge.offsetHeight / 2 - card.offsetHeight / 2) <= 1, 'Every state dot must sit on the middle of its row.');
     check(getComputedStyle(badge.querySelector('.state-label')!).clipPath === 'inset(50%)', 'State text must stay accessible but visually hidden.');
     if (card.dataset.state === 'working') {
       check(style.animationName === (reduceMotion ? 'none' : 'agent-working') && style.borderTopColor === 'rgb(217, 119, 6)', 'Working must use an orange indicator and respect reduced motion.');
@@ -317,29 +319,30 @@ export async function run(): Promise<string[]> {
       check(style.backgroundColor === 'rgb(220, 38, 38)', 'Permission and prompt requests must use red.');
     } else if (card.dataset.state === 'done') {
       check(style.backgroundColor === 'rgb(22, 163, 74)', 'Done must use green.');
-      check(getComputedStyle(card.querySelector('.sprite')!).backgroundImage.includes('Sleep'), 'Done companions must use sleeping sprites.');
+      check(getComputedStyle(perch(card).querySelector('.sprite')!).backgroundImage.includes('Sleep'), 'Done companions must use sleeping sprites.');
     }
-    const dialogueStyle: CSSStyleDeclaration = getComputedStyle(card.querySelector('.companion-dialogue')!);
+    const dialogueStyle: CSSStyleDeclaration = getComputedStyle(perch(card).querySelector('.companion-dialogue')!);
     const [edgeRed, edgeGreen, edgeBlue]: number[] = dialogueStyle.borderTopColor.match(/[\d.]+/g)!.map(Number);
     check(dialogueStyle.borderTopWidth === '2px' && dialogueStyle.borderTopLeftRadius === '8px', 'Every line must sit in a rounded bubble.');
     check(['blocked', 'waiting'].includes(card.dataset.state!) === (edgeRed > edgeGreen + 40 && edgeRed > edgeBlue + 40 && dialogueStyle.fontWeight === '600'), 'Only a companion that needs you gets the heavy red edge.');
-    const field: CSSStyleDeclaration = getComputedStyle(card.querySelector('.habitat')!);
-    const platform: CSSStyleDeclaration = getComputedStyle(card.querySelector('.ground')!);
+    const fieldNode: HTMLElement = perch(card).closest('.field')!;
+    const field: CSSStyleDeclaration = getComputedStyle(fieldNode);
+    const platform: CSSStyleDeclaration = getComputedStyle(perch(card).closest('.lane')!.querySelector('.ground')!);
     const [red, green, blue]: number[] = platform.backgroundColor.match(/[\d.]+/g)!.map(Number);
-    const hills: CSSStyleDeclaration = getComputedStyle(card.querySelector('.habitat')!, '::before');
+    const hills: CSSStyleDeclaration = getComputedStyle(fieldNode, '::before');
     check(field.borderTopLeftRadius === '8px' && hills.maskImage.includes('svg') && hills.backgroundColor !== field.backgroundColor &&
       platform.borderTopLeftRadius === '50%' && green > red && green > blue, 'Each sprite must stand on a green platform with hills behind it.');
   }
   passed.push('four states render with animations and no horizontal overflow');
 
-  const blockedLine: HTMLElement = document.querySelector('.agent-card[data-state="blocked"] .companion-dialogue')!;
+  const blockedLine: HTMLElement = document.querySelector('.perch[data-state="blocked"] .companion-dialogue')!;
   const windowDark: number = brightness(getComputedStyle(blockedLine).backgroundColor);
-  const fieldDark: number = brightness(getComputedStyle(firstCard().querySelector('.habitat')!).backgroundColor);
+  const fieldDark: number = brightness(getComputedStyle(document.querySelector('#agents .field')!).backgroundColor);
   check(windowDark < 0.25 && fieldDark < 0.35, 'A dark host must get dark bubbles and a dim field.');
   const lightHost: Record<string, string> = { '--orca-background': '#f6f6f3', '--orca-foreground': '#1c1d22', '--orca-card': '#ffffff' };
   for (const [name, value] of Object.entries(lightHost)) document.documentElement.style.setProperty(name, value);
   check(brightness(getComputedStyle(blockedLine).backgroundColor) > 0.85 &&
-    brightness(getComputedStyle(firstCard().querySelector('.habitat')!).backgroundColor) > 0.7, 'A light host must get light bubbles and a soft field.');
+    brightness(getComputedStyle(document.querySelector('#agents .field')!).backgroundColor) > 0.7, 'A light host must get light bubbles and a soft field.');
   for (const name of Object.keys(lightHost)) document.documentElement.style.removeProperty(name);
   check(document.fonts.size === 0 && getComputedStyle(document.body).fontFamily.includes('ui-rounded'), 'The round font must come from the system, with no font file loaded.');
   passed.push('windows and fields follow a dark or light host with a system font');
@@ -350,7 +353,7 @@ export async function run(): Promise<string[]> {
   check(select().getAttribute('aria-haspopup') === 'dialog' && select().getAttribute('aria-controls') === 'species-panel', 'Trigger must announce its search dialog.');
   check(Boolean(firstCard().querySelector('.species-control .pokeball[aria-hidden="true"]')), 'Poké Ball trigger must not add another row.');
   const titleBounds: DOMRect = firstCard().querySelector('h2')!.getBoundingClientRect();
-  (firstCard().querySelector('.habitat') as HTMLButtonElement).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  (perch().querySelector('.habitat') as HTMLButtonElement).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
   check(document.activeElement === document.querySelector('#species-search'), 'Right-click must open search.');
   const searchRing: CSSStyleDeclaration = getComputedStyle(document.querySelector('#species-search')!);
   check(document.querySelector('#species-search')!.getBoundingClientRect().bottom + parseFloat(searchRing.outlineOffset) + parseFloat(searchRing.outlineWidth) <=
@@ -366,8 +369,8 @@ export async function run(): Promise<string[]> {
   const openTitleBounds: DOMRect = firstCard().querySelector('h2')!.getBoundingClientRect();
   check(titleBounds.width === openTitleBounds.width && titleBounds.height === openTitleBounds.height, 'Opening the picker must not squeeze or rewrap the title.');
   const pickerBounds: DOMRect = select().getBoundingClientRect();
-  const spriteAreaBounds: DOMRect = firstCard().querySelector('.sprite-area')!.getBoundingClientRect();
-  check(pickerBounds.left >= spriteAreaBounds.left && pickerBounds.bottom <= spriteAreaBounds.bottom && pickerBounds.top >= spriteAreaBounds.top, 'Species picker must stay inside the lower-left sprite area.');
+  const pickerRow: DOMRect = firstCard().getBoundingClientRect();
+  check(pickerBounds.right <= pickerRow.right && pickerBounds.bottom <= pickerRow.bottom + 1 && pickerBounds.top >= pickerRow.top - 1, 'Species picker must stay inside its row.');
   document.getElementById('species-search')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
   document.getElementById('species-search')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   await until((): boolean => !document.querySelector('#species-panel')!.matches(':popover-open'));
@@ -460,19 +463,19 @@ export async function run(): Promise<string[]> {
   await until((): boolean => saves('.work').some((save): boolean => save.value === 'walk') && idle());
   check(panel.matches(':popover-open') && document.activeElement === search, 'Choosing an animation must keep the popup open and keep the search box focused.');
   check(selected() === 'walk' && !tagged() && stateText('work') === 'WorkWalk', 'The page must show the new choice.');
-  check(firstCard().querySelector('.companion-dialogue')!.textContent!.startsWith('Pikachu '), 'Status dialogue must name the current Pokémon.');
+  check(perch().querySelector('.companion-dialogue')!.textContent!.startsWith('Pikachu '), 'Status dialogue must name the current Pokémon.');
   if (!document.body.classList.contains('paused') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    check(firstCard().querySelector('.habitat')!.classList.contains('selection-hop'), 'A successful animation choice must trigger a confirmation hop.');
+    check(perch().querySelector('.habitat')!.classList.contains('selection-hop'), 'A successful animation choice must trigger a confirmation hop.');
     button('motion').click();
-    check(!firstCard().querySelector('.habitat')!.classList.contains('selection-hop'), 'Pausing must clear the confirmation hop.');
+    check(!perch().querySelector('.habitat')!.classList.contains('selection-hop'), 'Pausing must clear the confirmation hop.');
     button('motion').click();
-    check(!firstCard().querySelector('.habitat')!.classList.contains('selection-hop'), 'Resuming must not replay the confirmation hop.');
+    check(!perch().querySelector('.habitat')!.classList.contains('selection-hop'), 'Resuming must not replay the confirmation hop.');
   }
-  check(firstCard().querySelector<HTMLElement>('.sprite')!.dataset.turning === 'false', 'Walk must disable Shock turning.');
+  check(perch().querySelector<HTMLElement>('.sprite')!.dataset.turning === 'false', 'Walk must disable Shock turning.');
   check(saves('.work').some((save): boolean => save.value === 'walk'), 'The Work animation must save under its own key.');
   pick('tumbleback');
   await until((): boolean => saves('.work').some((save): boolean => save.value === 'tumbleback') && idle());
-  const tumbleSprite: HTMLElement = firstCard().querySelector('.sprite')!;
+  const tumbleSprite: HTMLElement = perch().querySelector('.sprite')!;
   if (reduceMotion) {
     check(tumbleSprite.getAnimations().length === 0, 'Tumble must stay still with reduced motion.');
   } else {
@@ -564,7 +567,7 @@ export async function run(): Promise<string[]> {
       check(getComputedStyle(badge.querySelector('.state-label')!).clipPath === 'inset(50%)', 'Working must keep the status text visually hidden.');
       check(badgeStyle.borderTopColor === 'rgb(217, 119, 6)' && badgeStyle.animationName === 'none', 'Paused working loader must retain its orange indicator without motion.');
     }
-    const sprite: HTMLElement = firstCard().querySelector('.sprite')!;
+    const sprite: HTMLElement = perch().querySelector('.sprite')!;
     const sheet: SpriteAnimation = state === 'done' ? pikachu.animations.sleep : pikachu.animations.shock!;
     const image: HTMLImageElement = new Image();
     image.src = new URL(sheet.path, new URL('../panel/sprites.ts', import.meta.url)).href;
@@ -583,7 +586,7 @@ export async function run(): Promise<string[]> {
     }
     check(lastOpaqueRow >= 0, `${state} animation must contain visible pixels.`);
     const spriteBounds: DOMRect = sprite.getBoundingClientRect();
-    const groundBounds: DOMRect = firstCard().querySelector('.ground')!.getBoundingClientRect();
+    const groundBounds: DOMRect = perch().closest('.lane')!.querySelector('.ground')!.getBoundingClientRect();
     const visibleBottom: number = spriteBounds.bottom - (sheet.height - 1 - lastOpaqueRow) * spriteBounds.height / sheet.height;
     const groundLevel: number = groundBounds.top + groundBounds.height / 2;
     const clearance: number = state === 'working' ? 2 * (sheet.scale ?? pikachu.scale) + 1 : 1;
@@ -647,7 +650,7 @@ export async function run(): Promise<string[]> {
   fixture.agents.push({ ...fixture.agents[0], id: 'late-choice', paneKey: 'tab:late' });
   await refresh();
   await until((): boolean => resolveChoices.size === 5);
-  const removed: HTMLElement = document.querySelector('.agent-card:last-child .sprite')!;
+  const removed: HTMLElement = perch(document.querySelector('.agent-card:last-child')!).querySelector('.sprite')!;
   fixture.agents.pop();
   await refresh();
   for (const [key, resolveChoice] of resolveChoices) resolveChoice({ value: key.endsWith('.work') ? 'shock' : /\.(blocked|waiting|done)$/.test(key) ? '' : 25 });
@@ -728,7 +731,7 @@ export async function run(): Promise<string[]> {
   fixture.agents = [];
   await refresh();
   check(!document.getElementById('empty')!.hidden && document.querySelectorAll('.agent-card').length === 0, 'Empty crew must show empty state.');
-  const emptyBall: DOMRect = document.querySelector('#empty .habitat[aria-hidden="true"] .pokeball')!.getBoundingClientRect();
+  const emptyBall: DOMRect = document.querySelector('#empty .field[aria-hidden="true"] .pokeball')!.getBoundingClientRect();
   check(emptyBall.width === 16 && emptyBall.height === 16, 'Empty crew must show the Poké Ball on the grass.');
   passed.push('empty roster removes old cards');
   return passed;

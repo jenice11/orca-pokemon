@@ -24,6 +24,7 @@ async function until(condition: () => boolean): Promise<void> {
 
 function cards(): HTMLElement[] { return Array.from(document.querySelectorAll<HTMLElement>('.agent-card')); }
 function keys(): string[] { return cards().map((card: HTMLElement): string => card.dataset.orderKey!); }
+function spriteKeys(): string[] { return Array.from(document.querySelectorAll<HTMLElement>('.perch'), (sprite: HTMLElement): string => sprite.dataset.orderKey!); }
 function sort(mode: string): void {
   const control: HTMLSelectElement = document.getElementById('agent-sort') as HTMLSelectElement;
   control.value = mode;
@@ -60,6 +61,7 @@ export async function run(): Promise<string[]> {
   check(cards()[0] === first && document.activeElement === down, 'Arrow Up must move the card back and retain focus.');
   down.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }));
   const moved: string[] = keys();
+  check(JSON.stringify(spriteKeys()) === JSON.stringify(moved), 'Sprites must move with their rows.');
   await until((): boolean => fixture.calls.some((call): boolean => call.method === 'storage.set' && call.params?.key === orderKey));
   check(JSON.stringify((await saved()).filter((key: string): boolean => moved.includes(key))) === JSON.stringify(moved), 'Manual order must be saved using hashed identities.');
   await refresh();

@@ -39,3 +39,9 @@ export function orderedIds(rows: OrderItem[], manual: string[], mode: SortMode):
       : a.title.localeCompare(b.title);
   });
 }
+
+// Sprites per lane for a scene that fits `perLane` across: as few lanes as possible, as even as possible.
+export function laneSizes(count: number, perLane: number): number[] {
+  const lanes: number = Math.ceil(count / Math.max(1, perLane));
+  return Array.from({ length: lanes }, (_: unknown, lane: number): number => Math.floor(count / lanes) + (lane < count % lanes ? 1 : 0));
+}

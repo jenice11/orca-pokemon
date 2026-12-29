@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseOrder, reconcileOrder, moveOrder, orderedIds, type OrderItem } from './panel/order.ts';
+import { parseOrder, reconcileOrder, moveOrder, orderedIds, laneSizes, type OrderItem } from './panel/order.ts';
 import { choiceKey } from './model.ts';
 
 test('parseOrder accepts actual choice keys and filters malformed members and duplicates', async (): Promise<void> => {
@@ -60,4 +60,14 @@ test('orderedIds uses manual history, new discovery order, stable attention grou
   assert.deepEqual(orderedIds([], manual, 'name'), []);
   assert.deepEqual(rows, before);
   assert.deepEqual(manual, ['gone', 'c', 'a', 'c']);
+});
+
+test('laneSizes keeps lanes few and even', (): void => {
+  assert.deepEqual(laneSizes(0, 3), []);
+  assert.deepEqual(laneSizes(2, 3), [2]);
+  assert.deepEqual(laneSizes(4, 3), [2, 2]);
+  assert.deepEqual(laneSizes(6, 3), [3, 3]);
+  assert.deepEqual(laneSizes(7, 3), [3, 2, 2]);
+  assert.deepEqual(laneSizes(6, 7), [6]);
+  assert.deepEqual(laneSizes(2, 0), [1, 1]);
 });

@@ -19,13 +19,14 @@ test('footer power controls stay accessible and credits exclude usage instructio
   const credits: string = html.match(/<div id="credits-popup"[\s\S]*?<\/div>/)![0];
   assert.match(credits, /popover="auto" role="dialog" aria-labelledby="credits-title"/);
   assert.doesNotMatch(credits, /<button/);
-  assert.doesNotMatch(credits, /Refresh after|Click one to go/);
+  assert.doesNotMatch(credits, /Refresh after|go to its agent/);
   const header: string = html.match(/<header>[\s\S]*?<\/header>/)![0];
   const footer: string = html.match(/<footer class="bottom-bar">[\s\S]*?<\/footer>/)![0];
-  assert.match(header, /id="usage-help"[^>]*popovertarget="usage-tooltip"[^>]*aria-label="How to use"/);
+  assert.match(header, /id="more-button"[^>]*popovertarget="more-menu"[^>]*aria-label="More"/);
+  assert.match(header, /id="usage-help"[^>]*aria-controls="usage-tooltip"[\s\S]*?<span>How to use<\/span>/);
   assert.match(header, /id="usage-tooltip" popover="auto"/);
-  assert.match(header, /Click one to go|Refresh after one exits/);
-  assert.doesNotMatch(footer, /Click one to go|Refresh after one exits/);
+  assert.match(header, /go to its agent|Refresh after one exits/);
+  assert.doesNotMatch(footer, /go to its agent|Refresh after one exits/);
   assert.match(css, /footer \{[^}]*font-size: 12px;/);
   assert.match(html, /class="audio-dock">\s*<section id="audio-card"[\s\S]*?<\/section>\s*<div class="audio-notices">[\s\S]*?<\/div>\s*<\/div>\s*<footer class="bottom-bar">/);
   assert.doesNotMatch(footer, /id="audio-status"|id="audio-preference-status"/);

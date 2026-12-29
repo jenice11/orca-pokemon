@@ -84,7 +84,7 @@ export async function run(): Promise<string[]> {
   const clear: HTMLButtonElement = element('clear-filter');
   const active: HTMLElement = element('active-filter-label');
   const refreshButton: HTMLButtonElement = element('refresh');
-  check(refreshButton.getAttribute('aria-label') === 'Refresh' && refreshButton.querySelector('svg') && !refreshButton.textContent!.trim(), 'Refresh must retain its handler ID and expose an accessible icon only.');
+  check(element('more-menu').contains(refreshButton) && refreshButton.querySelector('svg') && refreshButton.textContent!.trim() === 'Refresh', 'Refresh must keep its handler ID and sit, named, in the ⋯ menu.');
   check(clear.hidden && clear.closest('.toolbar-actions') && clear.contains(active) && clear.querySelector('svg'), 'All statuses must hide the toolbar clear button with its status label and close icon.');
   check(clear.getAttribute('aria-label')?.toLowerCase().includes('clear'), 'Clear filter must have an explicit accessible name.');
   check(view.querySelector('svg') && !view.textContent!.trim() && view.getAttribute('aria-label'), 'View options must use an accessible icon without a text toolbar row.');
@@ -168,10 +168,10 @@ export async function run(): Promise<string[]> {
   clear.click();
   unknown.querySelector<HTMLButtonElement>('.project-toggle')!.click();
   select('agent-filter', 'working');
-  check(unknown.hidden && unknown.querySelector<HTMLElement>('.project-agents')!.hidden, 'Filtering out an unreported project must preserve its collapsed list.');
+  check(unknown.hidden && unknown.querySelector<HTMLElement>('.project-body')!.hidden, 'Filtering out an unreported project must preserve its collapsed list.');
   check(unknown.querySelector('.project-toggle')!.getAttribute('aria-expanded') === 'false', 'Filtering must preserve collapse accessibility state.');
   clear.click();
-  check(!unknown.hidden && unknown.querySelector<HTMLElement>('.project-agents')!.hidden && cards(unknown).every((card: HTMLElement): boolean => !card.hidden), 'All must restore the unreported project without clearing collapse.');
+  check(!unknown.hidden && unknown.querySelector<HTMLElement>('.project-body')!.hidden && cards(unknown).every((card: HTMLElement): boolean => !card.hidden), 'All must restore the unreported project without clearing collapse.');
   unknown.querySelector<HTMLButtonElement>('.project-toggle')!.click();
   await new Promise<number>(requestAnimationFrame);
   check(writes() === writeCount, 'Filtering and collapse must not write storage.');
@@ -257,7 +257,7 @@ export async function run(): Promise<string[]> {
   clear.focus();
   clear.click();
   check(element('summary').textContent!.includes('stale') && !element('error').hidden && element('error').textContent === staleError, 'Clear must not dismiss errors or clear stale state.');
-  check(main.querySelector<HTMLElement>('.project-agents')!.hidden && main.querySelector('.project-toggle')!.getAttribute('aria-expanded') === 'false', 'Clear must preserve collapsed groups and their accessibility state.');
+  check(main.querySelector<HTMLElement>('.project-body')!.hidden && main.querySelector('.project-toggle')!.getAttribute('aria-expanded') === 'false', 'Clear must preserve collapsed groups and their accessibility state.');
   check(document.activeElement === view && writes() === staleWrites && same(keys(cards()), fullManual), 'Stale clear must preserve focus, storage, and complete manual order.');
   fixture.failRoster = false;
   await refresh();
@@ -321,14 +321,14 @@ export async function run(): Promise<string[]> {
   const offscreenControl: HTMLButtonElement = offscreenOwner.querySelector('.drag-grip')!;
   offscreenControl.scrollIntoView();
   offscreenControl.focus();
-  check(view.getBoundingClientRect().bottom <= 0, 'Focus regression must start with the toolbar above the viewport.');
+  check(view.getBoundingClientRect().top >= 0, 'The view button must stay on screen however far the roster scrolls.');
   select('agent-filter', 'done');
   await new Promise<number>(requestAnimationFrame);
   const focusBounds: DOMRect = view.getBoundingClientRect();
   check(document.activeElement === view && focusBounds.top >= 0 && focusBounds.bottom <= innerHeight, 'Hiding an offscreen focused owner must restore visible focus to the view icon.');
   select('agent-filter', 'all');
   passed.push('scroll-clamped filtering keeps options open and hidden offscreen owners restore visible icon focus');
-  const sprite: HTMLElement = owner.querySelector('.sprite')!;
+  const sprite: HTMLElement = document.querySelector(`.perch[data-order-key="${owner.dataset.orderKey}"] .sprite`)!;
   const toggle: HTMLButtonElement = main.querySelector('.project-toggle')!;
   const motion: HTMLButtonElement = element('motion');
   const audioCalls: () => string[] = (): string[] => fixture.calls

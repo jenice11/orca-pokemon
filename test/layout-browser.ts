@@ -68,58 +68,56 @@ export async function run(): Promise<string[]> {
   main.scrollTop = 0;
   await frame();
   const projectToggle: HTMLButtonElement = element('.project-toggle');
-  const projectStyle: CSSStyleDeclaration = getComputedStyle(projectToggle);
   const chevron: SVGElement = projectToggle.querySelector('svg')!;
   const chevronBounds: DOMRect = chevron.getBoundingClientRect();
-  check(parseFloat(projectStyle.paddingLeft) >= 8 && chevronBounds.width === 16 && chevronBounds.height === 16 &&
-    getComputedStyle(chevron).flexShrink === '0', 'Project chevron must be a 16px line icon in a non-shrinking slot inset from the rounded hover edges.');
-  const card: HTMLElement = element('.agent-card');
-  const gripLeft: (parent: Element, selector: string) => number = (parent: Element, selector: string): number => parent.querySelector(selector)!.getBoundingClientRect().left;
-  const dotBounds: DOMRect = card.querySelector('.state')!.getBoundingClientRect();
-  check(gripLeft(projectToggle.closest('.project-group')!, '.project-grip') === gripLeft(card, '.drag-grip') &&
-    element('.project-name').getBoundingClientRect().left === gripLeft(card, '.identity h2') &&
-    Math.abs(chevronBounds.left + chevronBounds.width / 2 - (dotBounds.left + dotBounds.width / 2)) <= 1,
-  'The project row must share the card columns: one grip column, the label on the title column and the chevron over the status dots.');
+  check(chevronBounds.width === 16 && chevronBounds.height === 16 && getComputedStyle(chevron).flexShrink === '0',
+    'Project chevron must be a 16px line icon in a non-shrinking slot.');
   const projectName: HTMLElement = element('.project-name');
   const expandedNameLeft: number = projectName.getBoundingClientRect().left;
+  const folded: HTMLElement = projectToggle.querySelector('.project-dots')!;
+  check(folded.getClientRects().length === 0, 'An open repo must not repeat its states in the heading.');
   projectToggle.click();
   check(projectName.getBoundingClientRect().left === expandedNameLeft, 'Collapsing projects must not shift their label horizontally.');
+  check(folded.querySelectorAll('.state').length === 24 && folded.querySelector('b')!.textContent === '12' && folded.getBoundingClientRect().right <= innerWidth,
+    'A folded repo must show a dot per agent and how many need you.');
   projectToggle.click();
   check(!clear.hidden && clear.getAttribute('aria-label')?.toLowerCase().includes('clear') &&
     label.textContent === 'Needs help' && clear.querySelector('svg[aria-hidden="true"]'), 'Active clear chip must remain named with its selected status and decorative close icon.');
   check(summary.getAttribute('role') === 'status' && summary.textContent === '12/24 companions · stale', 'Stale summary must remain accessible without repeating selected status.');
   check(!error.hidden && error.getAttribute('role') === 'alert' && error.textContent!.length > 0, 'Roster errors must remain accessible with an active chip.');
-  for (const selector of ['#usage-help', '#refresh']) {
-    const button: HTMLButtonElement = element(selector);
-    const bounds: DOMRect = button.getBoundingClientRect();
-    check(bounds.width === 32 && (parseFloat(getComputedStyle(button).fontSize) > 13 ? bounds.height >= 32 : bounds.height === 32), `${selector} header icon must retain its original 32px size, allowing enlarged text to grow vertically.`);
-    insideViewport(button);
-    check(parseFloat(getComputedStyle(button).borderTopLeftRadius) >= 16, `${selector} must be round, not a rounded square.`);
-  }
+  const more: HTMLButtonElement = element('#more-button');
+  insideViewport(more);
+  insideViewport(element('#needs-you'));
   const usage: HTMLButtonElement = element('#usage-help');
   const usageCard: HTMLElement = element('#usage-tooltip');
-  const usageIdle: string = getComputedStyle(usage).backgroundColor;
+  const usageIdle: string = getComputedStyle(more).backgroundColor;
   usage.click();
   await frame();
   const usageBox: DOMRect = usageCard.getBoundingClientRect();
-  const usageButtonBox: DOMRect = usage.getBoundingClientRect();
-  check(usageCard.matches(':popover-open') && usageCard.querySelectorAll('h3').length === 3, 'The ? help must open as a card with three groups.');
-  check(usageCard.innerText.length < 200, `The ? card must stay short, now ${usageCard.innerText.length} characters.`);
+  const usageButtonBox: DOMRect = more.getBoundingClientRect();
+  check(usageCard.matches(':popover-open') && usageCard.querySelectorAll('h3').length === 4, 'How to use must open as a card with four groups.');
+  check(usageCard.innerText.length < 260, `The help card must stay short, now ${usageCard.innerText.length} characters.`);
   check(parseFloat(getComputedStyle(usageCard).borderTopLeftRadius) === 12 && usageBox.top >= usageButtonBox.bottom && usageBox.left >= 12 && innerWidth - usageBox.right >= 12 && usageBox.bottom <= innerHeight,
     'The ? card must share the 12px corner of the other Ruby windows, sit below its button and stay inside the panel.');
-  check(getComputedStyle(usage).backgroundColor !== usageIdle, 'The ? button must look pressed while its card is open.');
+  check(getComputedStyle(more).backgroundColor !== usageIdle, 'The ⋯ button must look pressed while the help card is open.');
   usageCard.hidePopover();
-  for (const node of [view, element<HTMLElement>('#motion')]) {
+  for (const node of [view, element<HTMLElement>('#motion'), more]) {
     const bounds: DOMRect = node.getBoundingClientRect();
     check(bounds.width === 32 && bounds.height === 32 && parseFloat(getComputedStyle(node).borderTopLeftRadius) >= 16, 'Toolbar icon buttons must be 32px circles, like the header ones.');
   }
   check(parseFloat(getComputedStyle(clear).borderTopLeftRadius) >= clear.getBoundingClientRect().height / 2, 'The clear chip must be a pill.');
   check(parseFloat(getComputedStyle(popup).borderTopLeftRadius) === 12, 'The filter popup must use the same 12px window corner as the other popups.');
   const toolbarBounds: DOMRect = toolbar.getBoundingClientRect();
-  for (const node of [summary, clear, view, element<HTMLElement>('#motion')]) {
+  for (const node of [summary, clear]) {
     const bounds: DOMRect = node.getBoundingClientRect();
     insideViewport(node);
-    check(Math.abs(bounds.top + bounds.height / 2 - toolbarBounds.top - toolbarBounds.height / 2) <= 1, 'Summary, active chip and toolbar icons must share one row.');
+    check(Math.abs(bounds.top + bounds.height / 2 - toolbarBounds.top - toolbarBounds.height / 2) <= 1, 'Summary and active chip must share one row.');
+  }
+  const motionBounds: DOMRect = element('#motion').getBoundingClientRect();
+  for (const node of [view, element<HTMLElement>('#motion'), more]) {
+    const bounds: DOMRect = node.getBoundingClientRect();
+    insideViewport(node);
+    check(Math.abs(bounds.top + bounds.height / 2 - motionBounds.top - motionBounds.height / 2) <= 1, 'Top row buttons must share one row.');
   }
   textFitsVertically(label);
   const labelBounds: DOMRect = label.getBoundingClientRect();

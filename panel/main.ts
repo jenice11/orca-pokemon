@@ -8,7 +8,7 @@ import { SETTINGS_KEY, STATES, STATE_LABELS, STATE_OF, compactSettings, defaultA
 import { loadUserCharacters } from './user-sprites.ts';
 import { setupAudioVisualizer, type AudioBridge, type AudioVisualizer } from './audio.ts';
 import { updateAudioTheme } from './audio-theme.ts';
-import { moveOrder, orderedIds, parseOrder, reconcileOrder, type OrderItem, type SortMode } from './order.ts';
+import { laneSizes, moveOrder, orderedIds, parseOrder, reconcileOrder, type OrderItem, type SortMode } from './order.ts';
 
 interface FrameApi {
   host: { has(method: string): boolean; call(method: string, params: unknown): Promise<unknown> };
@@ -19,8 +19,12 @@ interface FrameApi {
 
 interface Companion {
   row: AgentRow;
+  // The row in the name list, and the sprite's place in the repo's scene.
   card: HTMLElement;
+  perch: HTMLElement;
   title: HTMLElement;
+  open: HTMLButtonElement;
+  cry: HTMLElement;
   agentBadge: HTMLButtonElement;
   status: HTMLElement;
   dialogue: HTMLElement;
@@ -44,7 +48,10 @@ interface ProjectGroup {
   name: string;
   storageKey: string;
   section: HTMLElement;
+  body: HTMLElement;
+  field: HTMLElement;
   list: HTMLElement;
+  dots: HTMLElement;
   title: HTMLElement;
   count: HTMLElement;
   toggle: HTMLButtonElement;
@@ -57,6 +64,9 @@ declare const orca: FrameApi;
 const list: HTMLElement = element('agents');
 const errorBox: HTMLElement = element('error');
 const summary: HTMLElement = element('summary');
+const needsYouButton: HTMLButtonElement = element('needs-you');
+const moreMenu: HTMLElement = element('more-menu');
+const moreButton: HTMLButtonElement = element('more-button');
 const refreshButton: HTMLButtonElement = element('refresh');
 const motionButton: HTMLButtonElement = element('motion');
 const sortSelect: HTMLSelectElement = element('agent-sort');
@@ -126,6 +136,8 @@ let draggedProject: ProjectGroup | undefined;
 let tooltipOwner: Companion | undefined;
 let tooltipDelay: ReturnType<typeof setTimeout> | undefined;
 let audioVisualizer: AudioVisualizer | undefined;
+// The order key of the agent the red number went to last.
+let lastAsked: string = '';
 const cardCompanions: WeakMap<Element, Companion> = new WeakMap();
 const viewObserver: IntersectionObserver | undefined = typeof IntersectionObserver === 'undefined' ? undefined
   : new IntersectionObserver((entries: IntersectionObserverEntry[]): void => {
@@ -138,6 +150,8 @@ const viewObserver: IntersectionObserver | undefined = typeof IntersectionObserv
     }
   }, { rootMargin: '80px' });
 const statusUpdates: Map<string, { revision: number; state: AgentRow['state'] }> = new Map();
+const fieldObserver: ResizeObserver | undefined = typeof ResizeObserver === 'undefined' ? undefined
+  : new ResizeObserver((): void => { for (const project of projects.values()) layoutField(project); });
 
 function showError(error: unknown): void {
   operationError = error instanceof Error ? error.message : String(error);
@@ -158,6 +172,74 @@ function closeSpecies(restore: boolean = false): void {
 const STAR_ICON: string = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26"/></svg>';
 const GRIP_ICON: string = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" /></svg>';
 const CHEVRON_ICON: string = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>';
+
+// A sprite needs about this much room across.
+const PERCH_WIDTH: number = 60;
+
+// Stands the sprites in lanes, in the order of the name list. Filtered-out sprites wait hidden in the last lane.
+function layoutField(project: ProjectGroup): void {
+  const members: Companion[] = Array.from(project.list.children, (card: Element): Companion => cardCompanions.get(card)!);
+  const shown: Companion[] = members.filter((companion: Companion): boolean => !companion.card.hidden);
+  const order: Companion[] = [...shown, ...members.filter((companion: Companion): boolean => !shown.includes(companion))];
+  // A collapsed scene has no width; the observer lays it out again once it has one.
+  const sizes: number[] = laneSizes(shown.length, Math.floor((project.field.clientWidth || 180) / PERCH_WIDTH));
+  const lanes: number = Math.max(1, sizes.length);
+  while (project.field.children.length < lanes) {
+    const lane: HTMLElement = document.createElement('div');
+    lane.className = 'lane';
+    lane.innerHTML = '<span class="ground" aria-hidden="true"></span><div class="perches"></div>';
+    project.field.append(lane);
+  }
+  let next: number = 0;
+  for (let index: number = 0; index < lanes; index++) {
+    const row: Element = project.field.children[index].lastElementChild!;
+    const size: number = index === lanes - 1 ? order.length - next : sizes[index];
+    // Only misplaced sprites move, so a focused one keeps its focus.
+    for (let slot: number = 0; slot < size; slot++, next++) {
+      if (row.children[slot] !== order[next].perch) row.insertBefore(order[next].perch, row.children[slot] ?? null);
+    }
+  }
+  while (project.field.children.length > lanes) project.field.lastElementChild!.remove();
+}
+
+// Points out one agent: its full line shows over its sprite, and the others step back.
+function spotlight(companion: Companion | undefined): void {
+  for (const other of companions.values()) {
+    const lit: boolean = other === companion;
+    other.card.classList.toggle('lit', lit);
+    other.perch.classList.toggle('lit', lit);
+  }
+  for (const project of projects.values()) project.field.classList.toggle('spotlit', companion?.row.projectId === project.id);
+  if (!companion) return;
+  const field: DOMRect = projects.get(companion.row.projectId)!.field.getBoundingClientRect();
+  const perch: DOMRect = companion.perch.getBoundingClientRect();
+  if (!perch.width) return;
+  // Centred on the sprite, kept inside the scene.
+  companion.dialogue.style.maxWidth = `${field.width - 8}px`;
+  const width: number = companion.dialogue.offsetWidth;
+  const centre: number = perch.left + perch.width / 2;
+  const left: number = Math.max(field.left + 4, Math.min(centre - width / 2, field.right - 4 - width));
+  companion.dialogue.style.left = `${left - perch.left}px`;
+  companion.dialogue.style.setProperty('--tail', `${Math.max(8, Math.min(centre - left, width - 8))}px`);
+}
+
+async function focusAgent(companion: Companion): Promise<void> {
+  try {
+    await orca.plugin.request('focus', { id: companion.row.id });
+    operationError = '';
+    paintError();
+  } catch (error: unknown) { showError(error); }
+}
+
+// The red number walks the agents that need you, top to bottom, and starts again after the last.
+function focusNextAsking(): void {
+  const cards: HTMLElement[] = Array.from(list.querySelectorAll<HTMLElement>('.agent-card'));
+  const from: number = cards.findIndex((card: HTMLElement): boolean => card.dataset.orderKey === lastAsked);
+  const next: HTMLElement | undefined = [...cards.slice(from + 1), ...cards.slice(0, from + 1)].find((card: HTMLElement): boolean => needsYou(card.dataset.state!));
+  if (!next) return;
+  lastAsked = next.dataset.orderKey!;
+  void focusAgent(cardCompanions.get(next)!);
+}
 
 function createPin(owner: Companion, pokemon: Character): HTMLButtonElement {
   const pin: HTMLButtonElement = document.createElement('button');
@@ -731,24 +813,28 @@ function createProject(id: string, name: string, storageKey: string): ProjectGro
   const section: HTMLElement = document.createElement('section');
   section.className = 'project-group';
   section.dataset.orderKey = storageKey;
-  section.innerHTML = '<div class="project-heading"><button class="project-grip" type="button" title="Drag project to rearrange, or use Arrow Up and Arrow Down" disabled>' + GRIP_ICON + '</button><h2><button class="project-toggle" type="button" aria-expanded="true"><span class="project-name"></span><span class="project-count"></span>' + CHEVRON_ICON + '</button></h2></div><div class="project-agents"></div>';
+  section.innerHTML = '<div class="project-heading"><h2><button class="project-toggle" type="button" aria-expanded="true">' + CHEVRON_ICON + '<span class="project-name"></span><span class="project-count"></span><span class="project-dots" aria-hidden="true"></span></button></h2><button class="project-grip" type="button" title="Drag project to rearrange, or use Arrow Up and Arrow Down" disabled>' + GRIP_ICON + '</button></div><div class="project-body"><div class="field"></div><div class="project-agents"></div></div>';
   const project: ProjectGroup = {
     id, name, storageKey, section, disposed: false,
+    body: section.querySelector('.project-body')!,
+    field: section.querySelector('.field')!,
+    dots: section.querySelector('.project-dots')!,
     list: section.querySelector('.project-agents')!,
     title: section.querySelector('.project-name')!,
     count: section.querySelector('.project-count')!,
     toggle: section.querySelector('.project-toggle')!,
     grip: section.querySelector('.project-grip')!
   };
-  project.list.id = `project-agents-${storageKey.slice('pokemon.v1:'.length)}`;
+  project.body.id = `project-agents-${storageKey.slice('pokemon.v1:'.length)}`;
   project.title.id = `project-title-${storageKey.slice('pokemon.v1:'.length)}`;
   section.setAttribute('aria-labelledby', project.title.id);
-  project.toggle.setAttribute('aria-controls', project.list.id);
+  project.toggle.setAttribute('aria-controls', project.body.id);
+  fieldObserver?.observe(project.field);
   project.grip.setAttribute('aria-label', `Rearrange ${name} project`);
   project.toggle.addEventListener('click', (): void => {
     hideWorkspaceTooltip();
-    project.list.hidden = !project.list.hidden;
-    project.toggle.setAttribute('aria-expanded', String(!project.list.hidden));
+    project.body.hidden = !project.body.hidden;
+    project.toggle.setAttribute('aria-expanded', String(!project.body.hidden));
     for (const companion of companions.values()) if (companion.row.projectId === id) syncSpriteMotion(companion);
   });
   project.grip.addEventListener('dragstart', (event: DragEvent): void => {
@@ -811,7 +897,8 @@ function animateSprite(companion: Companion): void {
   if (companion.disposed) return;
   const state: AgentRow['state'] = companion.row.state;
   const value: string = pickAnimation(companion.species, STATE_OF[state], companion.overrides[STATE_OF[state]]);
-  companion.animation = playSprite(companion.sprite, companion.species, value, resolveSpeed(companion.species), state === 'unknown');
+  // A scene sprite walks and tumbles a short way, so it stays off its neighbours.
+  companion.animation = playSprite(companion.sprite, companion.species, value, resolveSpeed(companion.species), state === 'unknown', 8);
   if (companion.animation) syncSpriteMotion(companion);
 }
 
@@ -885,7 +972,7 @@ function updateMotion(): void {
   for (const companion of companions.values()) {
     if (paused || reducedMotion.matches) {
       companion.focus.classList.remove('selection-hop');
-      companion.dialogue.classList.remove('state-pop');
+      companion.cry.classList.remove('state-pop');
     }
     animateSprite(companion);
   }
@@ -937,7 +1024,12 @@ function createCompanion(row: AgentRow, storageKey: string): Companion {
   card.className = 'agent-card';
   card.dataset.orderKey = storageKey;
   // This is constant markup. Agent names and all host data use textContent below.
-  card.innerHTML = '<div class="card-top"><button class="drag-grip" type="button" disabled title="Drag to rearrange, or use Arrow Up and Arrow Down">' + GRIP_ICON + '</button><div class="identity"><h2></h2></div><span class="state"><span class="state-label"></span></span></div><div class="sprite-area"><button type="button" class="habitat"><span class="ground" aria-hidden="true"></span><span class="actor" aria-hidden="true"><span class="sprite"></span></span></button><button type="button" class="agent-icon" data-agent="unknown"></button><button type="button" class="species-control species-picker" aria-haspopup="dialog" aria-expanded="false" aria-controls="species-panel" title="Change Pokémon"><span class="pokeball" aria-hidden="true"></span></button></div>';
+  card.innerHTML = '<span class="state"><span class="state-label"></span></span><h2><button type="button" class="open"></button></h2><button class="drag-grip" type="button" disabled title="Drag to rearrange, or use Arrow Up and Arrow Down">' + GRIP_ICON + '</button><button type="button" class="agent-icon" data-agent="unknown"></button><button type="button" class="species-control species-picker" aria-haspopup="dialog" aria-expanded="false" aria-controls="species-panel" title="Change Pokémon"><span class="pokeball" aria-hidden="true"></span></button>';
+  // The sprite is the pointer's way to the agent; the name in the list is the keyboard's.
+  const perch: HTMLElement = document.createElement('div');
+  perch.className = 'perch';
+  perch.dataset.orderKey = storageKey;
+  perch.innerHTML = '<span class="cry" aria-hidden="true">help</span><button type="button" class="habitat" tabindex="-1"><span class="actor" aria-hidden="true"><span class="sprite"></span></span></button>';
   const select: HTMLButtonElement = card.querySelector('.species-picker')!;
   const species: Character = startingSpecies(row);
   const dialogue: HTMLParagraphElement = document.createElement('p');
@@ -945,17 +1037,19 @@ function createCompanion(row: AgentRow, storageKey: string): Companion {
   dialogue.setAttribute('role', 'status');
   dialogue.setAttribute('aria-live', 'polite');
   dialogue.setAttribute('aria-atomic', 'true');
-  card.querySelector('.sprite-area')!.append(dialogue);
+  perch.append(dialogue);
   select.disabled = true;
   const companion: Companion = {
-    row, card, select, species, overrides: {}, inView: true,
+    row, card, perch, select, species, overrides: {}, inView: true,
     title: card.querySelector('h2')!,
+    open: card.querySelector('.open')!,
+    cry: perch.querySelector('.cry')!,
     agentBadge: card.querySelector('.agent-icon')!,
     status: card.querySelector('.state-label')!,
     dialogue,
-    focus: card.querySelector('.habitat')!,
+    focus: perch.querySelector('.habitat')!,
     grip: card.querySelector('.drag-grip')!,
-    sprite: card.querySelector('.sprite')!,
+    sprite: perch.querySelector('.sprite')!,
     animation: null, saving: false, choiceRevision: 0, storageKey, disposed: false
   };
   companion.agentBadge.addEventListener('mouseenter', (): void => {
@@ -1012,22 +1106,30 @@ function createCompanion(row: AgentRow, storageKey: string): Companion {
   });
   companion.focus.addEventListener('click', async (): Promise<void> => {
     companion.focus.disabled = true;
-    try {
-      await orca.plugin.request('focus', { id: companion.row.id });
-      operationError = '';
-      paintError();
-    } catch (error: unknown) { showError(error); }
+    try { await focusAgent(companion); }
     finally { companion.focus.disabled = false; }
   });
-  companion.focus.addEventListener('contextmenu', (event: MouseEvent): void => {
-    event.preventDefault();
-    openSpecies(companion);
-    if (speciesOwner === companion) showBattlePage('species');
-  });
+  companion.open.addEventListener('click', (): void => { void focusAgent(companion); });
+  for (const part of [card, perch]) {
+    part.addEventListener('contextmenu', (event: MouseEvent): void => {
+      event.preventDefault();
+      openSpecies(companion);
+      if (speciesOwner === companion) showBattlePage('species');
+    });
+    // The pointer, or a focus ring someone can see, points an agent out. Leaving puts away only its own line.
+    part.addEventListener('pointerenter', (): void => { spotlight(companion); });
+    part.addEventListener('focusin', (event: Event): void => {
+      if (event.target instanceof Element && event.target.matches(':focus-visible')) spotlight(companion);
+    });
+    for (const type of ['pointerleave', 'focusout'] as const) {
+      part.addEventListener(type, (): void => { if (card.classList.contains('lit')) spotlight(undefined); });
+    }
+  }
   select.addEventListener('click', (): void => { openSpecies(companion); });
   projects.get(row.projectId)!.list.append(card);
   cardCompanions.set(card, companion);
-  viewObserver?.observe(card);
+  cardCompanions.set(perch, companion);
+  viewObserver?.observe(perch);
   void loadChoice(companion);
   return companion;
 }
@@ -1056,9 +1158,9 @@ function paintCompanion(companion: Companion, row: AgentRow): void {
   const changed: boolean = companion.row.state !== row.state;
   const asks: boolean = needsYou(row.state) && !needsYou(companion.row.state);
   companion.row = row;
-  companion.card.dataset.state = row.state;
-  companion.title.textContent = row.title;
-  companion.title.title = row.title;
+  companion.card.dataset.state = companion.perch.dataset.state = row.state;
+  companion.open.textContent = row.title;
+  companion.open.title = row.title;
   companion.agentBadge.dataset.agent = agentBrand(row.agent);
   companion.agentBadge.setAttribute('aria-label', `${row.agent} agent details`);
   if (tooltipOwner === companion) showWorkspaceTooltip(companion);
@@ -1068,14 +1170,32 @@ function paintCompanion(companion: Companion, row: AgentRow): void {
   companion.focus.setAttribute('aria-label', `Focus ${row.title} in ${row.workspace}`);
   companion.focus.title = `Focus ${row.title}`;
   companion.select.setAttribute('aria-label', `Pokémon for ${row.title} in ${row.workspace}`);
-  if (!needsYou(row.state)) companion.dialogue.classList.remove('state-pop');
+  if (!needsYou(row.state)) companion.cry.classList.remove('state-pop');
   if (asks && !paused && !reducedMotion.matches) {
-    companion.dialogue.classList.add('state-pop');
-    companion.dialogue.addEventListener('animationend', (): void => {
-      companion.dialogue.classList.remove('state-pop');
+    companion.cry.classList.add('state-pop');
+    companion.cry.addEventListener('animationend', (): void => {
+      companion.cry.classList.remove('state-pop');
     }, { once: true });
   }
   if (changed || !companion.sprite.style.backgroundImage) animateSprite(companion);
+}
+
+// A folded repo still shows each agent's state and how many need you.
+function paintFolded(project: ProjectGroup): void {
+  const states: string[] = Array.from(project.list.children, (card: Element): string => (card as HTMLElement).dataset.state!);
+  const asking: number = states.filter(needsYou).length;
+  const dots: HTMLElement[] = states.map((state: string): HTMLElement => {
+    const dot: HTMLElement = document.createElement('span');
+    dot.className = 'state';
+    dot.dataset.state = state;
+    return dot;
+  });
+  if (asking) {
+    const badge: HTMLElement = document.createElement('b');
+    badge.textContent = String(asking);
+    dots.unshift(badge);
+  }
+  project.dots.replaceChildren(...dots);
 }
 
 function updateVisibility(): void {
@@ -1083,10 +1203,10 @@ function updateVisibility(): void {
   let focusHidden: boolean = false;
   let visible: number = 0;
   for (const companion of companions.values()) {
-    companion.card.hidden = statusFilter === 'blocked' ? !needsYou(companion.row.state)
+    companion.card.hidden = companion.perch.hidden = statusFilter === 'blocked' ? !needsYou(companion.row.state)
       : statusFilter !== 'all' && companion.row.state !== statusFilter;
     if (!companion.card.hidden) { visible++; continue; }
-    if (companion.card.contains(focused) || (speciesOwner === companion && speciesPanel.contains(focused))) focusHidden = true;
+    if (companion.card.contains(focused) || companion.perch.contains(focused) || (speciesOwner === companion && speciesPanel.contains(focused))) focusHidden = true;
     if (speciesOwner === companion) closeSpecies();
     if (tooltipOwner === companion) hideWorkspaceTooltip();
   }
@@ -1095,6 +1215,9 @@ function updateVisibility(): void {
     project.section.hidden = shown === 0;
     if (project.section.hidden && project.section.contains(focused)) focusHidden = true;
     project.count.textContent = statusFilter === 'all' ? String(project.list.children.length) : `${shown}/${project.list.children.length}`;
+    project.count.classList.toggle('visually-hidden', statusFilter === 'all');
+    layoutField(project);
+    paintFolded(project);
     project.toggle.setAttribute('aria-label', `${project.name}, ${shown}${statusFilter === 'all' ? '' : ` of ${project.list.children.length}`} agent${shown === 1 ? '' : 's'}`);
   }
   for (const companion of companions.values()) syncSpriteMotion(companion);
@@ -1109,6 +1232,11 @@ function updateVisibility(): void {
   viewButton.title = `Filter and sort agents: ${filterSelect.selectedOptions[0].textContent}, ${sortSelect.selectedOptions[0].textContent}`;
   const asking: number = [...companions.values()].filter((companion: Companion): boolean => needsYou(companion.row.state)).length;
   const count: string = statusFilter === 'all' ? String(companions.size) : `${visible}/${companions.size}`;
+  needsYouButton.hidden = asking === 0;
+  needsYouButton.textContent = String(asking);
+  needsYouButton.title = needsYouButton.ariaLabel = `${asking} agent${asking === 1 ? ' needs' : 's need'} you. Go to the next one`;
+  // The red number says who needs you; this line only shows for a filter or a stale roster.
+  summary.parentElement!.classList.toggle('visually-hidden', statusFilter === 'all' && !rosterStale);
   const message: string = `${count} companion${companions.size === 1 ? '' : 's'}${rosterStale ? ' · stale' : statusFilter !== 'all' ? '' : asking ? ` · ${asking} need${asking === 1 ? 's' : ''} help` : ''}`;
   if (summary.textContent !== message) summary.textContent = message;
 }
@@ -1158,8 +1286,9 @@ async function refresh(): Promise<void> {
       if (dragged === companion) finishDrag();
       companion.choiceRevision++;
       companion.animation?.cancel();
-      viewObserver?.unobserve(companion.card);
+      viewObserver?.unobserve(companion.perch);
       companion.card.remove();
+      companion.perch.remove();
       companions.delete(id);
     }
     for (let index: number = 0; index < roster.agents.length; index++) {
@@ -1180,9 +1309,11 @@ async function refresh(): Promise<void> {
       if (projectNames.has(id)) continue;
       project.disposed = true;
       if (draggedProject === project) finishDrag();
+      fieldObserver?.unobserve(project.field);
       project.section.remove();
       projects.delete(id);
     }
+    for (const project of projects.values()) layoutField(project);
     for (const [key, update] of statusUpdates) if (update.revision <= queryRevision) statusUpdates.delete(key);
     element('empty').hidden = companions.size !== 0;
     element('partial').hidden = !roster.partial;
@@ -1193,7 +1324,7 @@ async function refresh(): Promise<void> {
     arrangeCards(sortRequested);
     if (focusedBeforeRefresh?.isConnected && document.activeElement !== focusedBeforeRefresh) {
       const group: ProjectGroup | undefined = Array.from(projects.values()).find((project: ProjectGroup): boolean => project.section.contains(focusedBeforeRefresh));
-      const restore: HTMLElement | null = focusedBeforeRefresh.closest('.agent-card[hidden], .project-group[hidden]') ? viewButton : group?.list.hidden ? group.toggle : focusedBeforeRefresh instanceof HTMLButtonElement && focusedBeforeRefresh.disabled ? focusedBeforeRefresh.closest('.agent-card')?.querySelector('.species-picker') ?? null : focusedBeforeRefresh;
+      const restore: HTMLElement | null = focusedBeforeRefresh.closest('.agent-card[hidden], .project-group[hidden]') ? viewButton : group?.body.hidden ? group.toggle : focusedBeforeRefresh instanceof HTMLButtonElement && focusedBeforeRefresh.disabled ? focusedBeforeRefresh.closest('.agent-card')?.querySelector('.species-picker') ?? null : focusedBeforeRefresh;
       restore?.focus({ preventScroll: restore !== viewButton });
     }
     sortRequested = false;
@@ -1249,29 +1380,26 @@ async function start(): Promise<void> {
   });
   const usageButton: HTMLButtonElement = element('usage-help');
   const usageTooltip: HTMLElement = element('usage-tooltip');
-  let usageHideTimer: ReturnType<typeof setTimeout> | undefined;
-  function showUsage(): void {
-    clearTimeout(usageHideTimer);
-    // Sits just under the ? button at any text size and keeps 12 px free at the bottom.
-    const box: DOMRect = usageButton.getBoundingClientRect();
-    usageTooltip.style.top = `${box.bottom + 6}px`;
-    usageTooltip.style.maxHeight = `${Math.max(0, innerHeight - box.bottom - 18)}px`;
+  // Both menus hang under the ⋯ button, at any text size, with 12 px free at the bottom.
+  function belowMore(popover: HTMLElement): void {
+    const box: DOMRect = moreButton.getBoundingClientRect();
+    popover.style.top = `${box.bottom + 6}px`;
+    popover.style.maxHeight = `${Math.max(0, innerHeight - box.bottom - 18)}px`;
+  }
+  moreMenu.addEventListener('beforetoggle', (): void => { belowMore(moreMenu); });
+  moreMenu.addEventListener('toggle', (): void => {
+    if (!moreMenu.matches(':popover-open')) return;
+    closeSpecies();
+    hideWorkspaceTooltip();
+  });
+  usageButton.addEventListener('click', (): void => {
+    moreMenu.hidePopover();
+    belowMore(usageTooltip);
+    moreButton.focus();
     usageTooltip.showPopover();
-  }
-  function hideUsageSoon(): void {
-    clearTimeout(usageHideTimer);
-    usageHideTimer = setTimeout((): void => { usageTooltip.hidePopover(); }, 100);
-  }
-  usageButton.removeAttribute('popovertarget');
-  usageButton.removeAttribute('title');
-  usageButton.setAttribute('aria-describedby', 'usage-tooltip');
-  usageButton.addEventListener('pointerenter', showUsage);
-  usageButton.addEventListener('pointerleave', hideUsageSoon);
-  usageTooltip.addEventListener('pointerenter', showUsage);
-  usageTooltip.addEventListener('pointerleave', hideUsageSoon);
-  usageButton.addEventListener('focus', showUsage);
-  usageButton.addEventListener('click', showUsage);
-  usageButton.addEventListener('blur', (): void => { usageTooltip.hidePopover(); });
+    usageTooltip.focus({ preventScroll: true });
+  });
+  needsYouButton.addEventListener('click', focusNextAsking);
   list.parentElement!.addEventListener('scroll', (): void => { closeSpecies(speciesPanel.contains(document.activeElement)); });
   new ResizeObserver((): void => { closeSpecies(speciesPanel.contains(document.activeElement)); }).observe(list.parentElement!);
   list.addEventListener('dragstart', (): void => { closeSpecies(); });
@@ -1299,6 +1427,7 @@ async function start(): Promise<void> {
   }
   updateMotion();
   refreshButton.addEventListener('click', async (): Promise<void> => {
+    moreMenu.hidePopover();
     sortRequested = true;
     forceRoster = true;
     audioVisualizer?.refresh();

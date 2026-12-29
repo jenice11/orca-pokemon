@@ -24,6 +24,7 @@ function button(id: string): HTMLButtonElement { return document.getElementById(
 function status(): string { return document.getElementById('sprites-toast-text')!.textContent!; }
 function toast(): HTMLElement { return document.getElementById('sprites-toast')!; }
 function firstCard(): HTMLElement { return document.querySelector('.agent-card')!; }
+function perch(card: Element = firstCard()): HTMLElement { return document.querySelector(`.perch[data-order-key="${(card as HTMLElement).dataset.orderKey}"]`)!; }
 function popup(): HTMLElement { return document.getElementById('sprites-popup')!; }
 function rows(): HTMLElement[] { return Array.from(document.querySelectorAll<HTMLElement>('#sprites-list li')); }
 function rowId(): string[] { return rows().map((row: HTMLElement): string => row.dataset.id!); }
@@ -41,7 +42,7 @@ function menuItem(id: string, item: 'menu-rename' | 'menu-customize' | 'menu-del
 function itemMenu(): HTMLElement { return document.getElementById('sprite-menu')!; }
 function danger(item: HTMLElement): string { return item.dataset.danger!; }
 function cardTitle(): string { return firstCard().querySelector<HTMLElement>('.species-picker')!.title; }
-function spriteImage(): string { return getComputedStyle(firstCard().querySelector('.sprite')!).backgroundImage; }
+function spriteImage(): string { return getComputedStyle(perch().querySelector('.sprite')!).backgroundImage; }
 
 async function sheet(name: string, width: number, height: number, rows: number[][]): Promise<File> {
   const canvas: HTMLCanvasElement = document.createElement('canvas');
@@ -541,7 +542,7 @@ export async function prepareExtras(): Promise<void> {
   await closeSprites();
   await pickInPicker('PMD sprite');
   await until((): boolean => cardTitle() === 'Change Pokémon: PMD sprite' && spriteImage().includes('blob:'));
-  const sprite: HTMLElement = firstCard().querySelector('.sprite')!;
+  const sprite: HTMLElement = perch().querySelector('.sprite')!;
   const before: string = spriteImage();
   (document.querySelector('.species-picker') as HTMLButtonElement).click();
   check(workOptions() === 'hop,idle,shock,sleep,tumbleback,walk', `Hop, Shock and Tumble must be listed, with no Strike alias, Huge or Broken, got ${workOptions()}.`);
@@ -554,7 +555,7 @@ export async function prepareExtras(): Promise<void> {
 export async function verifyExtrasReload(): Promise<string> {
   await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
   await until((): boolean => cardTitle() === 'Change Pokémon: PMD sprite' && spriteImage().includes('blob:'));
-  const sprite: HTMLElement = firstCard().querySelector('.sprite')!;
+  const sprite: HTMLElement = perch().querySelector('.sprite')!;
   check(sprite.dataset.turning === 'false' && sprite.dataset.tumbling === 'false', 'The saved Hop choice must survive a reload.');
   (document.querySelector('.species-picker') as HTMLButtonElement).click();
   workOptions();
@@ -564,8 +565,8 @@ export async function verifyExtrasReload(): Promise<string> {
 }
 
 function doneCard(): HTMLElement { return document.querySelector('.agent-card[data-state="done"]')!; }
-function doneImage(): string { return getComputedStyle(doneCard().querySelector('.sprite')!).backgroundImage; }
-function doneDuration(): number { return Number(doneCard().querySelector('.sprite')!.getAnimations()[0].effect!.getComputedTiming().duration); }
+function doneImage(): string { return getComputedStyle(perch(doneCard()).querySelector('.sprite')!).backgroundImage; }
+function doneDuration(): number { return Number(perch(doneCard()).querySelector('.sprite')!.getAnimations()[0].effect!.getComputedTiming().duration); }
 function field(id: string): HTMLSelectElement { return document.getElementById(id) as HTMLSelectElement; }
 function options(id: string): string { return Array.from(field(id).options).map((option: HTMLOptionElement): string => option.value).join(); }
 function choose(id: string, value: string): void {
@@ -822,7 +823,7 @@ export async function verifyPackExtras(): Promise<string> {
   check(workOptions() === 'big jump,hop,idle,sleep,walk', `pack.json extras must be listed by name, got ${workOptions()}.`);
   chooseWork('big jump');
   await until((): boolean => fixture.calls.some((call): boolean => call.method === 'storage.set' && call.params!.key.endsWith('.work') && call.params!.value === 'big jump'));
-  check(firstCard().querySelector<HTMLElement>('.sprite')!.dataset.turning === 'false', 'A pack.json extra must be a plain loop.');
+  check(perch().querySelector<HTMLElement>('.sprite')!.dataset.turning === 'false', 'A pack.json extra must be a plain loop.');
   await deleteDatabase();
   return 'pack.json extra animations import as plain Work choices';
 }

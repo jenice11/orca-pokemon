@@ -8,24 +8,30 @@
   </head>
   <body>
     <header>
-      <div class="heading"><h1>Poké crew</h1><div class="heading-actions"><button id="usage-help" type="button" popovertarget="usage-tooltip" aria-label="How to use" title="How to use"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8a4 4 0 1 1 5.5 3.7c-1 .4-1.5 1.1-1.5 2.3M12 19h.01" /></svg></button><button id="refresh" type="button" aria-label="Refresh" title="Refresh agents and permitted audio capture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8M21 3v5h-5" /></svg></button></div></div>
-      <div id="usage-tooltip" popover="auto" role="group" aria-label="How to use">
+      <div class="heading"><h1>Poké crew</h1><button id="needs-you" type="button" hidden></button><div class="heading-actions"><button id="view-options-button" type="button" popovertarget="view-options" aria-haspopup="dialog" aria-controls="view-options" aria-expanded="false" aria-label="Filter and sort agents" title="Filter and sort agents" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /><circle cx="8" cy="6" r="2" /><circle cx="16" cy="12" r="2" /><circle cx="10" cy="18" r="2" /></svg></button><button id="motion" type="button" aria-pressed="false" aria-label="Pause motion" title="Pause motion"><svg class="motion-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg><svg class="motion-resume" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7z" /></svg></button><button id="more-button" type="button" popovertarget="more-menu" aria-label="More" title="More"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg></button></div></div>
+      <div id="more-menu" popover="auto" role="group" aria-label="More">
+        <button id="refresh" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8M21 3v5h-5" /></svg><span>Refresh</span></button>
+        <button id="usage-help" type="button" aria-haspopup="dialog" aria-controls="usage-tooltip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8a4 4 0 1 1 5.5 3.7c-1 .4-1.5 1.1-1.5 2.3M12 19h.01" /></svg><span>How to use</span></button>
+      </div>
+      <div id="usage-tooltip" popover="auto" role="dialog" aria-label="How to use" tabindex="-1">
         <h3>Pokémon</h3>
-        <p>Click one to go to its agent.</p>
+        <p>Click one, or its name, to go to its agent.</p>
         <h3>Poké Ball</h3>
-        <p>Click it to change the animation or the Pokémon.</p>
+        <p>Change the animation or the Pokémon.</p>
+        <h3>Red number</h3>
+        <p>Agents waiting on you. Click for the next.</p>
         <h3>What shows up</h3>
-        <p>Terminal agents only, local or over SSH. Refresh after one exits.</p>
+        <p>Terminal agents only. Refresh after one exits.</p>
       </div>
     </header>
     <main>
-      <div class="toolbar"><span id="summary" role="status">Finding your crew…</span><div class="toolbar-actions"><button id="clear-filter" type="button" aria-label="Clear status filter" hidden><span id="active-filter-label"></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg></button><button id="view-options-button" type="button" popovertarget="view-options" aria-haspopup="dialog" aria-controls="view-options" aria-expanded="false" aria-label="Filter and sort agents" title="Filter and sort agents" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /><circle cx="8" cy="6" r="2" /><circle cx="16" cy="12" r="2" /><circle cx="10" cy="18" r="2" /></svg></button><button id="motion" type="button" aria-pressed="false" aria-label="Pause motion" title="Pause motion"><svg class="motion-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg><svg class="motion-resume" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7z" /></svg></button></div></div>
+      <div class="toolbar"><span id="summary" role="status">Finding your crew…</span><div class="toolbar-actions"><button id="clear-filter" type="button" aria-label="Clear status filter" hidden><span id="active-filter-label"></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg></button></div></div>
       <p id="order-announcement" class="visually-hidden" role="status"></p>
       <p id="error" role="alert" hidden></p>
       <p id="partial" class="notice" hidden>Partial roster: some workspaces or hosts were not returned.</p>
       <section id="agents" aria-label="Live terminal agents"></section>
       <p id="filter-empty" class="notice" role="status" hidden>No agents match this status. Clear the status filter to show everyone.</p>
-      <div id="empty" class="empty" hidden><div class="habitat" aria-hidden="true"><span class="ground"></span><span class="pokeball"></span></div><h2>No companions yet</h2><p>Start an agent in an Orca terminal.<br />Your Pokémon will appear here.</p></div>
+      <div id="empty" class="empty" hidden><div class="field" aria-hidden="true"><span class="ground"></span><span class="pokeball"></span></div><h2>No companions yet</h2><p>Start an agent in an Orca terminal.<br />Your Pokémon will appear here.</p></div>
     </main>
     <div id="view-options" popover="auto" role="dialog" aria-labelledby="view-options-title">
       <h2 id="view-options-title">Filter and sort</h2>
