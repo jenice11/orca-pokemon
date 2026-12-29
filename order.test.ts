@@ -52,7 +52,8 @@ test('orderedIds uses manual history, new discovery order, stable attention grou
   const manual: string[] = ['gone', 'c', 'a', 'c'];
   const before: OrderItem[] = structuredClone(rows);
   assert.deepEqual(orderedIds(rows, manual, 'manual'), ['c', 'a', 'b', 'd', 'e']);
-  assert.deepEqual(orderedIds(rows, manual, 'attention'), ['c', 'b', 'a', 'd', 'e']);
+  // Waiting counts as needing you, the same as blocked.
+  assert.deepEqual(orderedIds(rows, manual, 'attention'), ['c', 'b', 'd', 'a', 'e']);
   assert.deepEqual(orderedIds(rows, manual, 'name'), ['d', 'c', 'a', 'e', 'b']);
   assert.deepEqual(orderedIds(rows.filter((row: OrderItem): boolean => row.id !== 'c'), manual, 'manual'), ['a', 'b', 'd', 'e']);
   assert.deepEqual(orderedIds(rows, manual, 'manual'), ['c', 'a', 'b', 'd', 'e']);

@@ -90,7 +90,7 @@ export async function run(): Promise<string[]> {
   check(view.querySelector('svg') && !view.textContent!.trim() && view.getAttribute('aria-label'), 'View options must use an accessible icon without a text toolbar row.');
   check(popup.getAttribute('popover') === 'auto' && popup.getAttribute('role') === 'dialog' && popup.getAttribute('aria-labelledby'), 'View options must be a named native auto-popover dialog.');
   check(popup.contains(filter) && popup.contains(element('agent-sort')) && filter.labels?.length === 1, 'Status and existing sort controls must live in the popup with a status label.');
-  check(same(Array.from(filter.options, (option: HTMLOptionElement): string => option.value), ['all', 'working', 'blocked', 'idle']), 'Status options must combine Waiting / Done without offering Unknown.');
+  check(same(Array.from(filter.options, (option: HTMLOptionElement): string => option.value), ['all', 'working', 'blocked', 'done']), 'Status options must be All, Working, Needs help and Done without offering Unknown.');
   check(same(Array.from(element<HTMLSelectElement>('agent-sort').options, (option: HTMLOptionElement): string => option.value), ['manual', 'attention', 'name']), 'Existing sort options must remain available.');
   check(!popup.matches(':popover-open') && popup.getClientRects().length === 0, 'Closed options must take no layout space.');
   const before: DOMRect = roster.getBoundingClientRect();
@@ -133,8 +133,8 @@ export async function run(): Promise<string[]> {
   const writeCount: number = writes();
   const filters: { value: string; states: AgentRow['state'][]; label: string }[] = [
     { value: 'working', states: ['working'], label: 'Working' },
-    { value: 'blocked', states: ['blocked'], label: 'Needs help' },
-    { value: 'idle', states: ['waiting', 'done'], label: 'Waiting / Done' }
+    { value: 'blocked', states: ['blocked', 'waiting'], label: 'Needs help' },
+    { value: 'done', states: ['done'], label: 'Done' }
   ];
   for (const status of filters) {
     select('agent-filter', status.value);
@@ -152,19 +152,19 @@ export async function run(): Promise<string[]> {
     check(filter.value === 'all' && clear.hidden && document.activeElement === view, 'Clearing each status must select All, hide the chip, and focus view options.');
     check(same(cards(), manual) && same(groups(), projects) && !unknown.hidden && cards().every((card: HTMLElement): boolean => !card.hidden), 'Clearing must restore all cards, including unreported agents, without replacing or reordering any DOM nodes.');
   }
-  select('agent-filter', 'idle');
+  select('agent-filter', 'blocked');
   const waiting: AgentRow = fixture.agents[2];
   const waitingCard: HTMLElement = cards().find((card: HTMLElement): boolean => card.dataset.state === 'waiting')!;
   for (const state of ['done', 'waiting', 'working', 'blocked', 'unknown', 'waiting'] as const) {
     waiting.state = state;
     fixture.emit('agent.status.changed', { workspaceId: waiting.workspaceId, paneKey: waiting.paneKey, state });
-    check(waitingCard.dataset.state === state && waitingCard.hidden === (state !== 'waiting' && state !== 'done'),
-      'Combined filtering must follow live state changes without merging card statuses.');
+    check(waitingCard.dataset.state === state && waitingCard.hidden === (state !== 'waiting' && state !== 'blocked'),
+      'Needs help must follow live state changes without merging card statuses.');
   }
   await refresh();
-  check(element<HTMLSelectElement>('agent-filter').value === 'idle' && element('summary').textContent === '2/5 companions' &&
+  check(element<HTMLSelectElement>('agent-filter').value === 'blocked' && element('summary').textContent === '2/5 companions' &&
     same(fixture.agents.map((row: AgentRow): AgentRow['state'] => row.state), states),
-  'Refresh must preserve the combined filter and distinct Waiting / Done model states.');
+  'Refresh must preserve the Needs help filter and the distinct model states.');
   clear.click();
   unknown.querySelector<HTMLButtonElement>('.project-toggle')!.click();
   select('agent-filter', 'working');
@@ -223,7 +223,7 @@ export async function run(): Promise<string[]> {
   check(same(names, [...names].sort((left: string, right: string): number => left.localeCompare(right))), 'Explicit name sorting must include hidden cards.');
   const named: string[] = keys(cards());
   const sortedWrites: number = writes();
-  select('agent-filter', 'idle');
+  select('agent-filter', 'done');
   select('agent-filter', 'working');
   check(same(keys(cards()), named) && writes() === sortedWrites, 'Filter changes must not rerun sorting or persist derived order.');
   select('agent-sort', 'attention');
@@ -308,7 +308,7 @@ export async function run(): Promise<string[]> {
   await new Promise<number>(requestAnimationFrame);
   check(scroller.scrollTop > 0, 'Scroll regression must start below the toolbar.');
   const previousScroll: number = scroller.scrollTop;
-  select('agent-filter', 'idle');
+  select('agent-filter', 'done');
   await new Promise<number>(requestAnimationFrame);
   await new Promise<number>(requestAnimationFrame);
   check(scroller.scrollTop < previousScroll && popup.matches(':popover-open'), 'Shrinking filtered results and clamping scroll must not dismiss view options.');
@@ -322,7 +322,7 @@ export async function run(): Promise<string[]> {
   offscreenControl.scrollIntoView();
   offscreenControl.focus();
   check(view.getBoundingClientRect().bottom <= 0, 'Focus regression must start with the toolbar above the viewport.');
-  select('agent-filter', 'idle');
+  select('agent-filter', 'done');
   await new Promise<number>(requestAnimationFrame);
   const focusBounds: DOMRect = view.getBoundingClientRect();
   check(document.activeElement === view && focusBounds.top >= 0 && focusBounds.bottom <= innerHeight, 'Hiding an offscreen focused owner must restore visible focus to the view icon.');
@@ -339,7 +339,7 @@ export async function run(): Promise<string[]> {
   await until((): boolean => sprite.getAnimations().length > 0 && sprite.getAnimations().every((animation: Animation): boolean => animation.playState === 'running'));
   check(sprite.getAnimations().every((animation: Animation): boolean => animation.playState === 'running'), 'Visible sprites must start running when global motion is enabled.');
   for (const hiddenBy of ['filter', 'collapse']) {
-    if (hiddenBy === 'filter') select('agent-filter', 'idle');
+    if (hiddenBy === 'filter') select('agent-filter', 'done');
     else toggle.click();
     check(sprite.getAnimations().every((animation: Animation): boolean => animation.playState === 'paused'), `${hiddenBy} must pause hidden sprite WAAPI animations.`);
     const previous: Animation = sprite.getAnimations()[0];
@@ -366,7 +366,7 @@ export async function run(): Promise<string[]> {
   }
   motion.click();
   check(motion.getAttribute('aria-pressed') === 'true', 'Global pause must be active for visibility regression.');
-  select('agent-filter', 'idle');
+  select('agent-filter', 'done');
   clear.click();
   check(sprite.getAnimations().every((animation: Animation): boolean => animation.playState === 'paused'), 'Clearing a filter during global pause must not resume sprites.');
   toggle.click();

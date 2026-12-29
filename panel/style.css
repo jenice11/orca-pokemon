@@ -142,7 +142,7 @@ main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding:
 .state { flex-shrink: 0; width: 10px; height: 10px; margin-top: 4px; padding: 0; border-radius: 50%; background: var(--orca-muted-foreground, #acb0bb); }
 .state-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 [data-state="working"] .state { background: transparent; border: 2px solid #d9770640; border-top-color: #d97706; animation: agent-working .8s linear infinite; }
-[data-state="blocked"] .state { background: #dc2626; }
+:is([data-state="blocked"], [data-state="waiting"]) .state { background: #dc2626; }
 [data-state="done"] .state { background: #16a34a; }
 @keyframes agent-working { to { transform: rotate(360deg); } }
 .paused .state { animation: none; }
@@ -158,8 +158,8 @@ button.habitat:hover { --sky: color-mix(in srgb, #5d8fd0 54%, var(--orca-card, #
 /* Each companion says its line in a bubble in the sky. The bottom margin is the sprite's space, so a long line grows the scene instead of covering the sprite. */
 .companion-dialogue { position: relative; z-index: 1; grid-area: 1 / 1; place-self: start center; margin: 4px 4px 72px; padding: 2px 4px; border: 2px solid var(--orca-foreground, #e8e8ed); border-radius: 8px; background: var(--orca-card, #20232a); font-size: 11px; line-height: 16px; text-align: center; overflow-wrap: anywhere; pointer-events: none; }
 .companion-dialogue::after { content: ""; position: absolute; top: 100%; left: calc(50% - 4px); border: 4px solid transparent; border-bottom: 0; border-top-color: var(--orca-foreground, #e8e8ed); }
-[data-state="blocked"] .companion-dialogue { border-color: var(--win-cursor); font-weight: 600; box-shadow: inset 0 0 0 2px var(--win-band); }
-[data-state="blocked"] .companion-dialogue::after { border-top-color: var(--win-cursor); }
+:is([data-state="blocked"], [data-state="waiting"]) .companion-dialogue { border-color: var(--win-cursor); font-weight: 600; box-shadow: inset 0 0 0 2px var(--win-band); }
+:is([data-state="blocked"], [data-state="waiting"]) .companion-dialogue::after { border-top-color: var(--win-cursor); }
 .state-pop { animation: state-pop .28s steps(4); }
 @keyframes state-pop { 0% { scale: .6; } 65% { scale: 1.2; } 100% { scale: 1; } }
 .paused .state-pop { animation: none !important; }

@@ -1,3 +1,5 @@
+import { needsYou } from '../model.ts';
+
 export type SortMode = 'manual' | 'attention' | 'name';
 
 export interface OrderItem {
@@ -33,7 +35,7 @@ export function orderedIds(rows: OrderItem[], manual: string[], mode: SortMode):
     const a: OrderItem = byId.get(left)!;
     const b: OrderItem = byId.get(right)!;
     return mode === 'attention'
-      ? Number(b.state === 'blocked') - Number(a.state === 'blocked')
+      ? Number(needsYou(b.state)) - Number(needsYou(a.state))
       : a.title.localeCompare(b.title);
   });
 }

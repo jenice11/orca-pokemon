@@ -174,12 +174,12 @@ export async function run(): Promise<string[]> {
   const summaryControl: HTMLElement = document.getElementById('summary')!;
   const sortControl: HTMLSelectElement = document.getElementById('agent-sort') as HTMLSelectElement;
   const originalSummary: string = summaryControl.textContent!;
-  check(originalSummary === '4 companions · 1 needs help', `The summary must name a blocked companion the way its card does, got ${originalSummary}.`);
+  check(originalSummary === '4 companions · 2 need help', `The summary must count blocked and waiting companions, got ${originalSummary}.`);
   const originalSort: string = sortControl.value;
   check(document.getElementById('view-options')!.contains(sortControl) && sortControl.getClientRects().length === 0,
     'Sort options must live in the closed popover, not reserve toolbar space.');
   try {
-    for (const message of ['2 companions', '4 companions · 1 needs help', '100 companions · stale']) {
+    for (const message of ['2 companions', '4 companions · 2 need help', '100 companions · stale']) {
       summaryControl.textContent = message;
       for (const mode of ['manual', 'attention', 'name']) {
         sortControl.value = mode;
@@ -313,7 +313,7 @@ export async function run(): Promise<string[]> {
     check(getComputedStyle(badge.querySelector('.state-label')!).clipPath === 'inset(50%)', 'State text must stay accessible but visually hidden.');
     if (card.dataset.state === 'working') {
       check(style.animationName === (reduceMotion ? 'none' : 'agent-working') && style.borderTopColor === 'rgb(217, 119, 6)', 'Working must use an orange indicator and respect reduced motion.');
-    } else if (card.dataset.state === 'blocked') {
+    } else if (card.dataset.state === 'blocked' || card.dataset.state === 'waiting') {
       check(style.backgroundColor === 'rgb(220, 38, 38)', 'Permission and prompt requests must use red.');
     } else if (card.dataset.state === 'done') {
       check(style.backgroundColor === 'rgb(22, 163, 74)', 'Done must use green.');
@@ -322,7 +322,7 @@ export async function run(): Promise<string[]> {
     const dialogueStyle: CSSStyleDeclaration = getComputedStyle(card.querySelector('.companion-dialogue')!);
     const [edgeRed, edgeGreen, edgeBlue]: number[] = dialogueStyle.borderTopColor.match(/[\d.]+/g)!.map(Number);
     check(dialogueStyle.borderTopWidth === '2px' && dialogueStyle.borderTopLeftRadius === '8px', 'Every line must sit in a rounded bubble.');
-    check((card.dataset.state === 'blocked') === (edgeRed > edgeGreen + 40 && edgeRed > edgeBlue + 40 && dialogueStyle.fontWeight === '600'), 'Only a blocked bubble gets the heavy red edge.');
+    check(['blocked', 'waiting'].includes(card.dataset.state!) === (edgeRed > edgeGreen + 40 && edgeRed > edgeBlue + 40 && dialogueStyle.fontWeight === '600'), 'Only a companion that needs you gets the heavy red edge.');
     const field: CSSStyleDeclaration = getComputedStyle(card.querySelector('.habitat')!);
     const platform: CSSStyleDeclaration = getComputedStyle(card.querySelector('.ground')!);
     const [red, green, blue]: number[] = platform.backgroundColor.match(/[\d.]+/g)!.map(Number);

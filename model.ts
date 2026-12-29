@@ -25,6 +25,11 @@ export function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+// Orca marks both as waiting on the user.
+export function needsYou(state: string): boolean {
+  return state === 'blocked' || state === 'waiting';
+}
+
 export function agentState(value: unknown): AgentState {
   return value === 'working' || value === 'blocked' || value === 'waiting' || value === 'done'
     ? value : 'unknown';

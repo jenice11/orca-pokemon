@@ -1,4 +1,4 @@
-import { agentState, choiceKey, defaultPokemon, type AgentRow, type Roster } from '../model.ts';
+import { agentState, choiceKey, defaultPokemon, needsYou, type AgentRow, type Roster } from '../model.ts';
 import { allCharacters, animationChoices, findCharacter, sheetFor, type AnimationChoice, type Character } from './characters.ts';
 import { AGENT_DEFAULTS_KEY, agentDefaultId, agentKey, dropAgentDefaults, parseAgentDefaults, replaceAgentDefaults } from './agent-default.ts';
 import { createThumb, element } from './dom.ts';
@@ -94,7 +94,7 @@ const companions: Map<string, Companion> = new Map<string, Companion>();
 const projects: Map<string, ProjectGroup> = new Map();
 const reducedMotion: MediaQueryList = matchMedia('(prefers-reduced-motion: reduce)');
 const labels: Record<AgentRow['state'], string> = {
-  working: 'Working', blocked: 'Needs help', waiting: 'Waiting', done: 'Done', unknown: 'Unknown'
+  working: 'Working', blocked: 'Needs help', waiting: 'Needs help', done: 'Done', unknown: 'Unknown'
 };
 let paused: boolean = reducedMotion.matches;
 let refreshing: boolean = false;
@@ -119,7 +119,7 @@ const orderSavePending: Set<string> = new Set();
 const orderDirty: Set<string> = new Set();
 let orderReloadPending: boolean = false;
 let sortMode: SortMode = 'manual';
-let statusFilter: 'all' | 'working' | 'blocked' | 'idle' = 'all';
+let statusFilter: 'all' | 'working' | 'blocked' | 'done' = 'all';
 let sortRequested: boolean = false;
 let dragged: Companion | undefined;
 let draggedProject: ProjectGroup | undefined;
@@ -1054,6 +1054,7 @@ function agentBrand(agent: string): string {
 
 function paintCompanion(companion: Companion, row: AgentRow): void {
   const changed: boolean = companion.row.state !== row.state;
+  const asks: boolean = needsYou(row.state) && !needsYou(companion.row.state);
   companion.row = row;
   companion.card.dataset.state = row.state;
   companion.title.textContent = row.title;
@@ -1067,8 +1068,8 @@ function paintCompanion(companion: Companion, row: AgentRow): void {
   companion.focus.setAttribute('aria-label', `Focus ${row.title} in ${row.workspace}`);
   companion.focus.title = `Focus ${row.title}`;
   companion.select.setAttribute('aria-label', `Pokémon for ${row.title} in ${row.workspace}`);
-  if (row.state !== 'blocked') companion.dialogue.classList.remove('state-pop');
-  if (changed && row.state === 'blocked' && !paused && !reducedMotion.matches) {
+  if (!needsYou(row.state)) companion.dialogue.classList.remove('state-pop');
+  if (asks && !paused && !reducedMotion.matches) {
     companion.dialogue.classList.add('state-pop');
     companion.dialogue.addEventListener('animationend', (): void => {
       companion.dialogue.classList.remove('state-pop');
@@ -1082,9 +1083,8 @@ function updateVisibility(): void {
   let focusHidden: boolean = false;
   let visible: number = 0;
   for (const companion of companions.values()) {
-    companion.card.hidden = statusFilter !== 'all' && (statusFilter === 'idle'
-      ? companion.row.state !== 'waiting' && companion.row.state !== 'done'
-      : companion.row.state !== statusFilter);
+    companion.card.hidden = statusFilter === 'blocked' ? !needsYou(companion.row.state)
+      : statusFilter !== 'all' && companion.row.state !== statusFilter;
     if (!companion.card.hidden) { visible++; continue; }
     if (companion.card.contains(focused) || (speciesOwner === companion && speciesPanel.contains(focused))) focusHidden = true;
     if (speciesOwner === companion) closeSpecies();
@@ -1107,14 +1107,14 @@ function updateVisibility(): void {
   clearFilter.title = clearFilter.ariaLabel = `Clear status filter: ${filterLabel}`;
   viewButton.dataset.active = String(statusFilter !== 'all' || sortMode !== 'manual');
   viewButton.title = `Filter and sort agents: ${filterSelect.selectedOptions[0].textContent}, ${sortSelect.selectedOptions[0].textContent}`;
-  const blocked: number = [...companions.values()].filter((companion: Companion): boolean => companion.row.state === 'blocked').length;
+  const asking: number = [...companions.values()].filter((companion: Companion): boolean => needsYou(companion.row.state)).length;
   const count: string = statusFilter === 'all' ? String(companions.size) : `${visible}/${companions.size}`;
-  const message: string = `${count} companion${companions.size === 1 ? '' : 's'}${rosterStale ? ' · stale' : statusFilter !== 'all' ? '' : blocked ? ` · ${blocked} need${blocked === 1 ? 's' : ''} help` : ''}`;
+  const message: string = `${count} companion${companions.size === 1 ? '' : 's'}${rosterStale ? ' · stale' : statusFilter !== 'all' ? '' : asking ? ` · ${asking} need${asking === 1 ? 's' : ''} help` : ''}`;
   if (summary.textContent !== message) summary.textContent = message;
 }
 
 function setStatusFilter(value: string): void {
-  statusFilter = value === 'working' || value === 'blocked' || value === 'idle' ? value : 'all';
+  statusFilter = value === 'working' || value === 'blocked' || value === 'done' ? value : 'all';
   filterSelect.value = statusFilter;
   finishDrag();
   updateVisibility();
