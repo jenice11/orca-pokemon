@@ -249,7 +249,7 @@ function focusNextAsking(): void {
 
 function createPin(owner: Companion, pokemon: Character): HTMLButtonElement {
   const pin: HTMLButtonElement = document.createElement('button');
-  const label: string = `Use ${pokemon.name} for all ${owner.row.agent.trim()} agents`;
+  const label: string = `Use ${pokemon.name} for new ${owner.row.agent.trim()} agents`;
   pin.type = 'button';
   pin.className = 'species-pin';
   pin.tabIndex = -1;
@@ -570,14 +570,25 @@ async function loadAgentDefaults(): Promise<void> {
   replaceAgentDefaults(parseAgentDefaults(stored.value));
 }
 
+// The star is for agents that start later, so one already here without a saved choice gets the sprite it shows saved.
+// A saved choice is never overwritten, not even one naming a deleted sprite.
+async function keepSprites(agent: string): Promise<void> {
+  for (const companion of companions.values()) {
+    if (agentKey(companion.row.agent) !== agentKey(agent)) continue;
+    if (!companion.storageKey) companion.storageKey = await choiceKey(companion.row.id);
+    const own: { value: unknown } = await orca.host.call('storage.get', { key: companion.storageKey }) as { value: unknown };
+    if (own.value === null || own.value === undefined) await orca.host.call('storage.set', { key: companion.storageKey, value: companion.species.id });
+  }
+}
+
 async function saveAgentDefault(agent: string, character: Character | undefined): Promise<void> {
+  await keepSprites(agent);
   const stored: { value: unknown } = await orca.host.call('storage.get', { key: AGENT_DEFAULTS_KEY }) as { value: unknown };
   const latest: Map<string, string | number> = parseAgentDefaults(stored.value);
   if (character) latest.set(agentKey(agent), character.id);
   else latest.delete(agentKey(agent));
   await orca.host.call('storage.set', { key: AGENT_DEFAULTS_KEY, value: Object.fromEntries(latest) });
   replaceAgentDefaults(latest);
-  reloadChoices();
   refreshPicker();
 }
 

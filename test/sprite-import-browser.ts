@@ -5,7 +5,7 @@ import { decodeSheet, inspectSprites, type ImportResult } from '../panel/user-sp
 import { realZip } from './real-zip.ts';
 import { makeZip, type FixtureEntry } from './zip-fixture.ts';
 
-declare const fixture: { calls: { method?: string; params?: { key: string; value?: unknown } }[]; agents: { agent: string }[] };
+declare const fixture: { calls: { method?: string; params?: { key: string; value?: unknown } }[]; agents: { agent: string; id?: string; paneKey?: string }[] };
 declare const orca: { host: { call(method: string, params: unknown): Promise<unknown> } };
 
 function check(condition: unknown, message: string): asserts condition {
@@ -989,24 +989,31 @@ async function storedDefaults(): Promise<Record<string, unknown>> {
   return ((await orca.host.call('storage.get', { key: 'sprites.agent-defaults' })) as { value: Record<string, unknown> | null }).value ?? {};
 }
 
-// A pin in the picker makes a sprite the default for every agent of that kind; a saved choice still wins.
+// A pin in the picker makes a sprite the default for agents of that kind that start later.
 export async function verifyAgentDefault(): Promise<string> {
   await until((): boolean => document.querySelectorAll('.species-picker:enabled').length === 4);
   fixture.agents[1].agent = ' CLAUDE ';
   window.dispatchEvent(new Event('focus'));
   await until((): boolean => claudeCards().length === 2);
   const [first, second]: HTMLElement[] = claudeCards();
-  const firstBefore: string = pickerTitle(first);
+  const [firstBefore, secondBefore]: string[] = [pickerTitle(first), pickerTitle(second)];
   openPickerOf(first);
   const pins: HTMLButtonElement[] = Array.from(document.querySelectorAll<HTMLButtonElement>('#species-results .species-pin'));
   check(pins.length === pickerRows().length && pins.every((pin: HTMLButtonElement): boolean => pin.getAttribute('aria-pressed') === 'false' && pin.title.endsWith('agents') && pin.title.startsWith('Use ')), 'Every picker row must have an unpressed pin that names the agent kind.');
-  const target: string = rowName(pickerRows().find((pickerRow: HTMLElement): boolean => `Change Pokémon: ${rowName(pickerRow)}` !== firstBefore && `Change Pokémon: ${rowName(pickerRow)}` !== pickerTitle(second))!);
+  const target: string = rowName(pickerRows().find((pickerRow: HTMLElement): boolean => `Change Pokémon: ${rowName(pickerRow)}` !== firstBefore && `Change Pokémon: ${rowName(pickerRow)}` !== secondBefore)!);
   rowPin(target).click();
-  await until((): boolean => pickerTitle(first) === `Change Pokémon: ${target}` && pickerTitle(second) === `Change Pokémon: ${target}`);
+  await untilDefaults((defaults: Record<string, unknown>): boolean => Object.keys(defaults).length === 1);
   check(Object.keys(await storedDefaults()).join() === 'claude', 'The default must be stored under the cleaned agent name, so " CLAUDE " and "Claude" share it.');
   await until((): boolean => rowPin(target).getAttribute('aria-pressed') === 'true');
   check(document.getElementById('species-panel')!.matches(':popover-open'), 'Pinning must keep the picker open.');
   check(Array.from(document.querySelectorAll<HTMLElement>('#species-results [aria-pressed="true"]')).length === 1, 'Only the pinned row may look pressed.');
+  check(pickerTitle(first) === firstBefore && pickerTitle(second) === secondBefore, 'Pinning must not change a sprite already on screen.');
+
+  fixture.agents.push({ ...fixture.agents[0], id: 'later-claude', paneKey: 'tab:later-claude' });
+  window.dispatchEvent(new Event('focus'));
+  await until((): boolean => claudeCards().length === 3);
+  const later: HTMLElement = claudeCards().find((card: HTMLElement): boolean => card !== first && card !== second)!;
+  await until((): boolean => pickerTitle(later) === `Change Pokémon: ${target}`);
 
   openPickerOf(second);
   const own: string = rowName(pickerRows().find((pickerRow: HTMLElement): boolean => rowName(pickerRow) !== target)!);
@@ -1015,18 +1022,23 @@ export async function verifyAgentDefault(): Promise<string> {
 
   openPickerOf(first);
   rowPin(target).click();
-  await until((): boolean => pickerTitle(first) === firstBefore);
-  check(Object.keys(await storedDefaults()).length === 0, 'Pressing the pin again must remove the default.');
+  await untilDefaults((defaults: Record<string, unknown>): boolean => Object.keys(defaults).length === 0);
+  await until((): boolean => rowPin(target).getAttribute('aria-pressed') === 'false');
   check(pickerTitle(second) === `Change Pokémon: ${own}`, 'An agent with a saved choice must keep it.');
+  check(pickerTitle(first) === firstBefore && pickerTitle(later) === `Change Pokémon: ${target}`, 'Removing the default must not change a sprite already on screen.');
+  fixture.agents.pop();
+  window.dispatchEvent(new Event('focus'));
+  await until((): boolean => claudeCards().length === 2);
 
   const search: HTMLInputElement = document.getElementById('species-search') as HTMLInputElement;
   search.value = target;
   search.dispatchEvent(new Event('input'));
   const shiftEnter = (): void => { search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })); };
   shiftEnter();
-  await until((): boolean => pickerTitle(first) === `Change Pokémon: ${target}`);
+  await untilDefaults((defaults: Record<string, unknown>): boolean => Object.keys(defaults).length === 1);
   shiftEnter();
-  await until((): boolean => pickerTitle(first) === firstBefore);
+  await untilDefaults((defaults: Record<string, unknown>): boolean => Object.keys(defaults).length === 0);
+  check(pickerTitle(first) === firstBefore, 'Shift+Enter must not change a sprite already on screen.');
 
   fixture.agents[2].agent = '';
   window.dispatchEvent(new Event('focus'));
