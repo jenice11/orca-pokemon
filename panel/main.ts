@@ -173,6 +173,12 @@ const STAR_ICON: string = '<svg viewBox="0 0 24 24" width="14" height="14" aria-
 const GRIP_ICON: string = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" /></svg>';
 const CHEVRON_ICON: string = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>';
 
+// The scenes follow the clock: day during working hours, 9am to 6pm, and night the rest.
+function paintSky(): void {
+  const hour: number = new Date().getHours();
+  document.documentElement.classList.toggle('night', hour < 9 || hour >= 18);
+}
+
 // A sprite needs about this much room across.
 const PERCH_WIDTH: number = 60;
 
@@ -1426,6 +1432,9 @@ async function start(): Promise<void> {
     }).observe(scroller);
   }
   updateMotion();
+  paintSky();
+  setInterval(paintSky, 60_000);
+  document.addEventListener('visibilitychange', paintSky);
   refreshButton.addEventListener('click', async (): Promise<void> => {
     moreMenu.hidePopover();
     sortRequested = true;

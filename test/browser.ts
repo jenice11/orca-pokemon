@@ -327,13 +327,42 @@ export async function run(): Promise<string[]> {
     check(['blocked', 'waiting'].includes(card.dataset.state!) === (edgeRed > edgeGreen + 40 && edgeRed > edgeBlue + 40 && dialogueStyle.fontWeight === '600'), 'Only a companion that needs you gets the heavy red edge.');
     const fieldNode: HTMLElement = perch(card).closest('.field')!;
     const field: CSSStyleDeclaration = getComputedStyle(fieldNode);
-    const platform: CSSStyleDeclaration = getComputedStyle(perch(card).closest('.lane')!.querySelector('.ground')!);
+    const lane: HTMLElement = perch(card).closest<HTMLElement>('.lane')!;
+    const platform: CSSStyleDeclaration = getComputedStyle(lane.querySelector('.ground')!);
+    const onCloud: boolean = lane.matches(':first-child:not(:only-child)');
     const [red, green, blue]: number[] = platform.backgroundColor.match(/[\d.]+/g)!.map(Number);
-    const hills: CSSStyleDeclaration = getComputedStyle(fieldNode, '::before');
-    check(field.borderTopLeftRadius === '8px' && hills.maskImage.includes('svg') && hills.backgroundColor !== field.backgroundColor &&
-      platform.borderTopLeftRadius === '50%' && green > red && green > blue, 'Each sprite must stand on a green platform with hills behind it.');
+    const peaks: CSSStyleDeclaration = getComputedStyle(fieldNode, '::before');
+    const hills: CSSStyleDeclaration = getComputedStyle(fieldNode, '::after');
+    check(field.borderTopLeftRadius === '8px' && peaks.clipPath.startsWith('polygon') && hills.maskImage.includes('svg') && hills.backgroundColor !== field.backgroundColor &&
+      (onCloud ? platform.maskImage.includes('svg') : platform.borderTopLeftRadius === '50%' && green > red && green > blue), 'Each sprite must stand on a cloud or a green platform with hills and mountains behind it.');
   }
   passed.push('four states render with animations and no horizontal overflow');
+
+  // The scene follows the clock. Pin the hour, so the colour checks below do not depend on when they run.
+  const realHours: () => number = Date.prototype.getHours;
+  const skyAt = (hour: number): string => {
+    Date.prototype.getHours = (): number => hour;
+    document.dispatchEvent(new Event('visibilitychange'));
+    return getComputedStyle(document.querySelector('#agents .field')!).backgroundImage.includes('f3e7b0') ? 'moon' : 'sun';
+  };
+  const skies: string = [8, 9, 17, 18, 12].map(skyAt).join(' ');
+  check(skies === 'moon sun sun moon sun', `Night must run from 6pm to 9am, got ${skies}.`);
+
+  // Floors by layer, checked on a bare scene, since the fixture never needs three lanes.
+  const floors = (lanes: number): string[] => {
+    const scene: HTMLElement = document.createElement('div');
+    scene.className = 'field';
+    scene.innerHTML = '<div class="lane"><span class="ground"></span></div>'.repeat(lanes);
+    document.body.append(scene);
+    const colours: string[] = Array.from(scene.querySelectorAll('.ground'), (ground: Element): string =>
+      getComputedStyle(ground).maskImage === 'none' ? getComputedStyle(ground).backgroundColor : 'cloud');
+    scene.remove();
+    return colours;
+  };
+  const [grass]: string[] = floors(1);
+  const three: string[] = floors(3);
+  check(grass !== 'cloud' && floors(2).join() === `cloud,${grass}` && three[0] === 'cloud' && !['cloud', grass].includes(three[1]) && three[2] === grass,
+    'Floors must be grass alone, cloud over grass, then cloud, moss and grass.');
 
   const blockedLine: HTMLElement = document.querySelector('.perch[data-state="blocked"] .companion-dialogue')!;
   const windowDark: number = brightness(getComputedStyle(blockedLine).backgroundColor);
@@ -344,6 +373,8 @@ export async function run(): Promise<string[]> {
   check(brightness(getComputedStyle(blockedLine).backgroundColor) > 0.85 &&
     brightness(getComputedStyle(document.querySelector('#agents .field')!).backgroundColor) > 0.7, 'A light host must get light bubbles and a soft field.');
   for (const name of Object.keys(lightHost)) document.documentElement.style.removeProperty(name);
+  Date.prototype.getHours = realHours;
+  document.dispatchEvent(new Event('visibilitychange'));
   check(document.fonts.size === 0 && getComputedStyle(document.body).fontFamily.includes('ui-rounded'), 'The round font must come from the system, with no font file loaded.');
   passed.push('windows and fields follow a dark or light host with a system font');
 
